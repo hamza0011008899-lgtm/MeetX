@@ -461,6 +461,7 @@ class ChatView extends StatelessWidget {
                     final isMissed = (message.content ?? '').contains('Missed');
                     final senderName = message.sender?.displayName ?? message.sender?.username;
                     final memberColor = _getMemberColor(message.senderId);
+                    final isFirstUnread = message.id == controller.firstUnreadMessageId.value;
 
                     // WhatsApp-Style System Event Badge
                     if (isSystem) {
@@ -485,7 +486,7 @@ class ChatView extends StatelessWidget {
                       );
                     }
 
-                    return Align(
+                    final messageBubbleWidget = Align(
                       alignment: isMe ? Alignment.centerRight : Alignment.centerLeft,
                       child: GestureDetector(
                         onLongPress: () => _showMessageOptions(context, controller, message, isMe),
@@ -713,6 +714,58 @@ class ChatView extends StatelessWidget {
                         ),
                       ),
                     );
+
+                    // If this is the first unread message, render centered UNREAD MESSAGES badge above it!
+                    if (isFirstUnread) {
+                      return Column(
+                        children: [
+                          Center(
+                            child: Container(
+                              margin: const EdgeInsets.symmetric(vertical: 12),
+                              padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 8),
+                              decoration: BoxDecoration(
+                                color: AppColors.primary.withAlpha(25),
+                                borderRadius: BorderRadius.circular(20),
+                                border: Border.all(color: AppColors.primary.withAlpha(60)),
+                              ),
+                              child: Row(
+                                mainAxisSize: MainAxisSize.min,
+                                children: [
+                                  const Icon(Icons.mark_chat_unread_rounded, size: 16, color: AppColors.primary),
+                                  const SizedBox(width: 8),
+                                  const Text(
+                                    'UNREAD MESSAGES',
+                                    style: TextStyle(fontSize: 11, fontWeight: FontWeight.bold, color: AppColors.primary, letterSpacing: 0.5),
+                                  ),
+                                  const SizedBox(width: 12),
+                                  GestureDetector(
+                                    onTap: () => controller.summarizeUnreadMessagesOnly(context),
+                                    child: Container(
+                                      padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
+                                      decoration: BoxDecoration(
+                                        color: AppColors.primary,
+                                        borderRadius: BorderRadius.circular(12),
+                                      ),
+                                      child: const Row(
+                                        mainAxisSize: MainAxisSize.min,
+                                        children: [
+                                          Icon(Icons.auto_awesome_rounded, size: 12, color: Colors.white),
+                                          SizedBox(width: 4),
+                                          Text('Summarize ⚡', style: TextStyle(fontSize: 11, fontWeight: FontWeight.bold, color: Colors.white)),
+                                        ],
+                                      ),
+                                    ),
+                                  ),
+                                ],
+                              ),
+                            ),
+                          ),
+                          messageBubbleWidget,
+                        ],
+                      );
+                    }
+
+                    return messageBubbleWidget;
                   },
                 );
               }),

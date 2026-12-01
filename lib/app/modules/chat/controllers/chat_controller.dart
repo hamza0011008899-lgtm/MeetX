@@ -37,6 +37,7 @@ class ChatController extends GetxController {
   final RxBool isLeftGroup = false.obs;
   final RxBool isTargetUserBlocked = false.obs;
   final RxBool isSummarizing = false.obs;
+  final RxString firstUnreadMessageId = ''.obs;
 
   final RxBool isRecordingVoiceNote = false.obs;
   final RxInt recordingSeconds = 0.obs;
@@ -112,7 +113,7 @@ class ChatController extends GetxController {
     onTextChanged(messageInputController.text);
   }
 
-  /// Summarize recent messages using trained AI model
+  /// Summarize recent or unread messages using trained AI model
   Future<void> summarizeChatHistory(BuildContext context) async {
     if (messages.isEmpty) {
       Get.snackbar('No Messages', 'There are no messages to summarize.', snackPosition: SnackPosition.BOTTOM);
@@ -124,6 +125,26 @@ class ChatController extends GetxController {
 
     try {
       final summary = await aiService.summarizeMessages(messages);
+      if (Get.context != null) {
+        _showAiSummaryDialog(Get.context!, summary);
+      }
+    } catch (e) {
+      Get.snackbar('AI Error', 'Could not generate summary.', snackPosition: SnackPosition.BOTTOM);
+    } finally {
+      isSummarizing.value = false;
+    }
+  }
+
+  /// Summarize unread messages specifically
+  Future<void> summarizeUnreadMessagesOnly(BuildContext context) async {
+    final unreadMsgs = messages.where((m) => m.senderId != currentUserId && !m.isRead).toList();
+    final targetList = unreadMsgs.isNotEmpty ? unreadMsgs : messages;
+
+    isSummarizing.value = true;
+    final aiService = Get.find<AiService>();
+
+    try {
+      final summary = await aiService.summarizeMessages(targetList);
       if (Get.context != null) {
         _showAiSummaryDialog(Get.context!, summary);
       }
@@ -218,8 +239,19 @@ class ChatController extends GetxController {
       final filteredHistory = history.where((m) => !blockedIds.contains(m.senderId)).toList();
 
       messages.assignAll(filteredHistory);
+
+      // Detect first unread message before marking read
+      final unreadIndex = messages.indexWhere((m) => m.senderId != currentUserId && !m.isRead);
+      if (unreadIndex != -1) {
+        firstUnreadMessageId.value = messages[unreadIndex].id;
+      } else {
+        firstUnreadMessageId.value = '';
+      }
+
+      _scrollToFirstUnreadOrBottom(unreadIndex);
+
+      // Mark messages as read in database (so badge disappears next time chat is opened)
       await _chatRepository.markMessagesAsRead(chatId);
-      _scrollToBottom();
     } catch (e) {
       Get.snackbar(
         'Error',
@@ -229,6 +261,27 @@ class ChatController extends GetxController {
     } finally {
       isLoading.value = false;
     }
+  }
+
+  void _scrollToFirstUnreadOrBottom(int unreadIndex) {
+    Future.delayed(const Duration(milliseconds: 150), () {
+      if (scrollController.hasClients) {
+        if (unreadIndex != -1) {
+          final targetOffset = (unreadIndex * 75.0).clamp(0.0, scrollController.position.maxScrollExtent);
+          scrollController.animateTo(
+            targetOffset,
+            duration: const Duration(milliseconds: 300),
+            curve: Curves.easeInOut,
+          );
+        } else {
+          scrollController.animateTo(
+            scrollController.position.maxScrollExtent,
+            duration: const Duration(milliseconds: 250),
+            curve: Curves.easeOut,
+          );
+        }
+      }
+    });
   }
 
   /// Subscribe to live WebSocket messages & typing indicators for this room
