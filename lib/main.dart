@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:get/get.dart';
 import 'app/routes/app_pages.dart';
+import 'app/services/ai_service.dart';
 import 'app/services/auth_service.dart';
 import 'app/services/call_service.dart';
 import 'app/services/media_service.dart';
@@ -14,6 +15,7 @@ void main() async {
   await Get.putAsync(() => SupabaseService().init());
   Get.put(CallService());
   Get.put(MediaService());
+  Get.put(AiService());
   await Get.putAsync(() => AuthService().init());
 
   runApp(const MeetXApp());

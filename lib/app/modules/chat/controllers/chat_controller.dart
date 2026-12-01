@@ -9,8 +9,10 @@ import '../../../data/models/message_model.dart';
 import '../../../data/models/user_model.dart';
 import '../../../data/repositories/auth_repository.dart';
 import '../../../data/repositories/chat_repository.dart';
+import '../../../services/ai_service.dart';
 import '../../../services/auth_service.dart';
 import '../../../services/media_service.dart';
+import '../../../theme/app_colors.dart';
 
 class ChatController extends GetxController {
   final ChatRepository _chatRepository = ChatRepository();
@@ -33,6 +35,8 @@ class ChatController extends GetxController {
   final RxBool isUploadingMedia = false.obs;
   final RxBool isPartnerTyping = false.obs;
   final RxBool isLeftGroup = false.obs;
+  final RxBool isTargetUserBlocked = false.obs;
+  final RxBool isSummarizing = false.obs;
 
   final RxBool isRecordingVoiceNote = false.obs;
   final RxInt recordingSeconds = 0.obs;
@@ -67,6 +71,28 @@ class ChatController extends GetxController {
     if (chatId.isNotEmpty) {
       _loadChatHistory();
       _subscribeToRealtime();
+      _checkBlockedStatus();
+    }
+  }
+
+  Future<void> _checkBlockedStatus() async {
+    if (!isGroup && targetUser != null) {
+      isTargetUserBlocked.value = await _authRepository.isUserBlocked(targetUser!.id);
+    }
+  }
+
+  Future<void> unblockTargetUser() async {
+    if (targetUser == null) return;
+    try {
+      await _authRepository.unblockUser(targetUser!.id);
+      isTargetUserBlocked.value = false;
+      Get.snackbar(
+        'Unblocked',
+        'You unblocked ${targetUser!.displayName ?? targetUser!.username}',
+        snackPosition: SnackPosition.BOTTOM,
+      );
+    } catch (e) {
+      Get.snackbar('Error', 'Could not unblock user.', snackPosition: SnackPosition.BOTTOM);
     }
   }
 
@@ -84,6 +110,93 @@ class ChatController extends GetxController {
   void onEmojiSelected(String emoji) {
     messageInputController.text += emoji;
     onTextChanged(messageInputController.text);
+  }
+
+  /// Summarize recent messages using trained AI model
+  Future<void> summarizeChatHistory(BuildContext context) async {
+    if (messages.isEmpty) {
+      Get.snackbar('No Messages', 'There are no messages to summarize.', snackPosition: SnackPosition.BOTTOM);
+      return;
+    }
+
+    isSummarizing.value = true;
+    final aiService = Get.find<AiService>();
+
+    try {
+      final summary = await aiService.summarizeMessages(messages);
+      if (Get.context != null) {
+        _showAiSummaryDialog(Get.context!, summary);
+      }
+    } catch (e) {
+      Get.snackbar('AI Error', 'Could not generate summary.', snackPosition: SnackPosition.BOTTOM);
+    } finally {
+      isSummarizing.value = false;
+    }
+  }
+
+  void _showAiSummaryDialog(BuildContext context, String summary) {
+    final isDark = Theme.of(context).brightness == Brightness.dark;
+
+    Get.dialog(
+      Dialog(
+        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(20)),
+        backgroundColor: isDark ? AppColors.darkSurface : AppColors.lightSurface,
+        child: Padding(
+          padding: const EdgeInsets.all(20),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Row(
+                children: [
+                  Container(
+                    padding: const EdgeInsets.all(8),
+                    decoration: BoxDecoration(
+                      color: AppColors.primary.withAlpha(30),
+                      shape: BoxShape.circle,
+                    ),
+                    child: const Icon(Icons.auto_awesome_rounded, color: AppColors.primary, size: 24),
+                  ),
+                  const SizedBox(width: 12),
+                  const Expanded(
+                    child: Text(
+                      'AI Catch-Up Summary ✨',
+                      style: TextStyle(fontSize: 17, fontWeight: FontWeight.bold),
+                    ),
+                  ),
+                ],
+              ),
+              const SizedBox(height: 16),
+              Container(
+                width: double.infinity,
+                padding: const EdgeInsets.all(14),
+                decoration: BoxDecoration(
+                  color: isDark ? AppColors.darkBackground : AppColors.lightBackground,
+                  borderRadius: BorderRadius.circular(14),
+                ),
+                child: Text(
+                  summary,
+                  style: const TextStyle(fontSize: 14, height: 1.4),
+                ),
+              ),
+              const SizedBox(height: 20),
+              Align(
+                alignment: Alignment.centerRight,
+                child: ElevatedButton(
+                  onPressed: () => Get.back(),
+                  style: ElevatedButton.styleFrom(
+                    backgroundColor: AppColors.primary,
+                    foregroundColor: Colors.white,
+                    shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
+                  ),
+                  child: const Text('Got it!'),
+                ),
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
   }
 
   /// Load initial message history for this chat room
