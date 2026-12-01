@@ -1,5 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:get/get.dart';
+import '../../../data/models/chat_model.dart';
+import '../../../data/models/user_model.dart';
 import '../../../data/repositories/auth_repository.dart';
 import '../../../routes/app_pages.dart';
 import '../../../services/auth_service.dart';
@@ -8,6 +10,102 @@ import '../controllers/home_controller.dart';
 
 class HomeView extends StatelessWidget {
   const HomeView({super.key});
+
+  void _showChatOptionsSheet(
+    BuildContext context,
+    HomeController controller,
+    ChatModel chat,
+    UserModel? partner,
+  ) {
+    final title = chat.getChatTitle(controller.currentUserId);
+
+    Get.bottomSheet(
+      SafeArea(
+        child: Container(
+          padding: const EdgeInsets.symmetric(vertical: 16),
+          decoration: BoxDecoration(
+            color: Theme.of(context).brightness == Brightness.dark
+                ? AppColors.darkSurface
+                : AppColors.lightSurface,
+            borderRadius: const BorderRadius.only(
+              topLeft: Radius.circular(20),
+              topRight: Radius.circular(20),
+            ),
+          ),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              Container(
+                width: 36,
+                height: 4,
+                margin: const EdgeInsets.only(bottom: 12),
+                decoration: BoxDecoration(
+                  color: Colors.grey.withAlpha(100),
+                  borderRadius: BorderRadius.circular(2),
+                ),
+              ),
+
+              // Group Options
+              if (chat.isGroup) ...[
+                ListTile(
+                  leading: const Icon(Icons.exit_to_app_rounded, color: Colors.redAccent),
+                  title: const Text('Leave Group', style: TextStyle(color: Colors.redAccent, fontWeight: FontWeight.bold)),
+                  onTap: () {
+                    Get.back();
+                    controller.leaveGroupFromHome(chat);
+                  },
+                ),
+                ListTile(
+                  leading: const Icon(Icons.cleaning_services_rounded, color: Colors.redAccent),
+                  title: const Text('Clear Conversation', style: TextStyle(color: Colors.redAccent)),
+                  onTap: () {
+                    Get.back();
+                    controller.clearConversation(chat);
+                  },
+                ),
+                ListTile(
+                  leading: const Icon(Icons.delete_forever_rounded, color: Colors.redAccent),
+                  title: const Text('Delete Group', style: TextStyle(color: Colors.redAccent, fontWeight: FontWeight.bold)),
+                  onTap: () {
+                    Get.back();
+                    controller.deleteChatFromList(chat);
+                  },
+                ),
+              ]
+              // 1-on-1 Chat Options
+              else ...[
+                ListTile(
+                  leading: const Icon(Icons.cleaning_services_rounded, color: Colors.redAccent),
+                  title: const Text('Clear Conversation', style: TextStyle(color: Colors.redAccent)),
+                  onTap: () {
+                    Get.back();
+                    controller.clearConversation(chat);
+                  },
+                ),
+                if (partner != null)
+                  ListTile(
+                    leading: const Icon(Icons.block_rounded, color: Colors.redAccent),
+                    title: Text('Block ${partner.displayName ?? partner.username}', style: const TextStyle(color: Colors.redAccent)),
+                    onTap: () {
+                      Get.back();
+                      controller.blockUserStealth(partner);
+                    },
+                  ),
+                ListTile(
+                  leading: const Icon(Icons.delete_forever_rounded, color: Colors.redAccent),
+                  title: Text('Delete $title', style: const TextStyle(color: Colors.redAccent, fontWeight: FontWeight.bold)),
+                  onTap: () {
+                    Get.back();
+                    controller.deleteChatFromList(chat);
+                  },
+                ),
+              ],
+            ],
+          ),
+        ),
+      ),
+    );
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -267,6 +365,7 @@ class HomeView extends StatelessWidget {
                 borderRadius: BorderRadius.circular(18),
                 child: InkWell(
                   borderRadius: BorderRadius.circular(18),
+                  onLongPress: () => _showChatOptionsSheet(context, controller, chat, partner),
                   onTap: () {
                     Get.toNamed(
                       Routes.CHAT,
@@ -365,7 +464,7 @@ class HomeView extends StatelessWidget {
                                   ],
                                   Expanded(
                                     child: Text(
-                                      lastMsg?.content ?? 'No messages yet',
+                                      lastMsg?.content ?? 'Send message to start conversation',
                                       maxLines: 1,
                                       overflow: TextOverflow.ellipsis,
                                       style: TextStyle(

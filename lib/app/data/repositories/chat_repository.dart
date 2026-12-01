@@ -396,6 +396,23 @@ class ChatRepository {
     }
   }
 
+  /// Clear all messages in a chat room
+  Future<void> clearChatMessages(String chatId) async {
+    await _client.from('messages').delete().eq('chat_id', chatId);
+  }
+
+  /// Remove chat from user's chat list completely
+  Future<void> removeChatFromList(String chatId) async {
+    final uid = currentUserId;
+    if (uid == null) return;
+
+    await _client
+        .from('chat_participants')
+        .delete()
+        .eq('chat_id', chatId)
+        .eq('user_id', uid);
+  }
+
   /// Fetch recent call logs for Calls tab
   Future<List<MessageModel>> getCallHistory() async {
     final uid = currentUserId;

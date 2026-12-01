@@ -659,143 +659,158 @@ class ChatView extends StatelessWidget {
               }),
             ),
 
-            // Bottom Input Bar & Voice Recording Bar
+            // Bottom Input Bar or Left-Group Disabled Banner
             Obx(
-              () => controller.isRecordingVoiceNote.value
+              () => controller.isLeftGroup.value
                   ? Container(
-                      padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 10),
-                      decoration: BoxDecoration(
-                        color: isDark ? AppColors.darkSurface : AppColors.lightSurface,
-                        boxShadow: [
-                          BoxShadow(
-                            color: Colors.black.withAlpha(isDark ? 40 : 10),
-                            blurRadius: 8,
-                            offset: const Offset(0, -2),
-                          ),
-                        ],
-                      ),
-                      child: Row(
-                        children: [
-                          IconButton(
-                            icon: const Icon(Icons.delete_outline_rounded, color: Colors.redAccent, size: 26),
-                            onPressed: controller.cancelVoiceRecording,
-                          ),
-                          const SizedBox(width: 8),
-                          const Icon(Icons.fiber_manual_record_rounded, color: Colors.red, size: 16),
-                          const SizedBox(width: 6),
-                          Obx(
-                            () => Text(
-                              _formatRecordTime(controller.recordingSeconds.value),
-                              style: const TextStyle(
-                                fontSize: 16,
-                                fontWeight: FontWeight.bold,
-                                color: Colors.red,
-                              ),
-                            ),
-                          ),
-                          const Spacer(),
-                          GestureDetector(
-                            onTap: controller.stopAndSendVoiceNote,
-                            child: Container(
-                              width: 44,
-                              height: 44,
-                              decoration: const BoxDecoration(
-                                color: AppColors.primary,
-                                shape: BoxShape.circle,
-                              ),
-                              child: const Center(
-                                child: Icon(
-                                  Icons.send_rounded,
-                                  color: Colors.white,
-                                  size: 20,
-                                ),
-                              ),
-                            ),
-                          ),
-                        ],
+                      width: double.infinity,
+                      padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 14),
+                      color: isDark ? AppColors.darkSurface : AppColors.lightSurface,
+                      child: Text(
+                        "You can't send messages to this group because you're no longer a member.",
+                        textAlign: TextAlign.center,
+                        style: TextStyle(
+                          fontSize: 13,
+                          fontStyle: FontStyle.italic,
+                          color: isDark ? AppColors.textSecondaryDark : AppColors.textSecondaryLight,
+                        ),
                       ),
                     )
-                  : Container(
-                      padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 8),
-                      decoration: BoxDecoration(
-                        color: isDark ? AppColors.darkSurface : AppColors.lightSurface,
-                        boxShadow: [
-                          BoxShadow(
-                            color: Colors.black.withAlpha(isDark ? 40 : 10),
-                            blurRadius: 8,
-                            offset: const Offset(0, -2),
-                          ),
-                        ],
-                      ),
-                      child: Row(
-                        children: [
-                          IconButton(
-                            icon: const Icon(Icons.attach_file_rounded, color: AppColors.primary),
-                            onPressed: () => _showAttachmentOptions(context, controller),
-                          ),
-                          Expanded(
-                            child: Container(
-                              padding: const EdgeInsets.symmetric(horizontal: 6),
-                              decoration: BoxDecoration(
-                                color: isDark ? AppColors.darkBackground : AppColors.lightBackground,
-                                borderRadius: BorderRadius.circular(24),
+                  : (controller.isRecordingVoiceNote.value
+                      ? Container(
+                          padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 10),
+                          decoration: BoxDecoration(
+                            color: isDark ? AppColors.darkSurface : AppColors.lightSurface,
+                            boxShadow: [
+                              BoxShadow(
+                                color: Colors.black.withAlpha(isDark ? 40 : 10),
+                                blurRadius: 8,
+                                offset: const Offset(0, -2),
                               ),
-                              child: Row(
-                                children: [
-                                  IconButton(
-                                    icon: Icon(
-                                      controller.isEmojiPickerVisible.value
-                                          ? Icons.keyboard_rounded
-                                          : Icons.sentiment_satisfied_alt_rounded,
-                                      color: AppColors.primary,
-                                      size: 22,
-                                    ),
-                                    onPressed: controller.toggleEmojiPicker,
+                            ],
+                          ),
+                          child: Row(
+                            children: [
+                              IconButton(
+                                icon: const Icon(Icons.delete_outline_rounded, color: Colors.redAccent, size: 26),
+                                onPressed: controller.cancelVoiceRecording,
+                              ),
+                              const SizedBox(width: 8),
+                              const Icon(Icons.fiber_manual_record_rounded, color: Colors.red, size: 16),
+                              const SizedBox(width: 6),
+                              Obx(
+                                () => Text(
+                                  _formatRecordTime(controller.recordingSeconds.value),
+                                  style: const TextStyle(
+                                    fontSize: 16,
+                                    fontWeight: FontWeight.bold,
+                                    color: Colors.red,
                                   ),
-                                  Expanded(
-                                    child: TextField(
-                                      controller: controller.messageInputController,
-                                      onChanged: controller.onTextChanged,
-                                      textCapitalization: TextCapitalization.sentences,
-                                      maxLines: 4,
-                                      minLines: 1,
-                                      style: const TextStyle(fontSize: 14),
-                                      decoration: const InputDecoration(
-                                        hintText: 'Type a message...',
-                                        border: InputBorder.none,
-                                      ),
-                                    ),
-                                  ),
-                                ],
-                              ),
-                            ),
-                          ),
-                          const SizedBox(width: 6),
-                          IconButton(
-                            icon: const Icon(Icons.mic_rounded, color: AppColors.primary),
-                            onPressed: controller.startVoiceRecording,
-                          ),
-                          GestureDetector(
-                            onTap: controller.sendMessage,
-                            child: Container(
-                              width: 44,
-                              height: 44,
-                              decoration: const BoxDecoration(
-                                color: AppColors.primary,
-                                shape: BoxShape.circle,
-                              ),
-                              child: const Center(
-                                child: Icon(
-                                  Icons.send_rounded,
-                                  color: Colors.white,
-                                  size: 20,
                                 ),
                               ),
-                            ),
+                              const Spacer(),
+                              GestureDetector(
+                                onTap: controller.stopAndSendVoiceNote,
+                                child: Container(
+                                  width: 44,
+                                  height: 44,
+                                  decoration: const BoxDecoration(
+                                    color: AppColors.primary,
+                                    shape: BoxShape.circle,
+                                  ),
+                                  child: const Center(
+                                    child: Icon(
+                                      Icons.send_rounded,
+                                      color: Colors.white,
+                                      size: 20,
+                                    ),
+                                  ),
+                                ),
+                              ),
+                            ],
                           ),
-                        ],
-                      ),
-                    ),
+                        )
+                      : Container(
+                          padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 8),
+                          decoration: BoxDecoration(
+                            color: isDark ? AppColors.darkSurface : AppColors.lightSurface,
+                            boxShadow: [
+                              BoxShadow(
+                                color: Colors.black.withAlpha(isDark ? 40 : 10),
+                                blurRadius: 8,
+                                offset: const Offset(0, -2),
+                              ),
+                            ],
+                          ),
+                          child: Row(
+                            children: [
+                              IconButton(
+                                icon: const Icon(Icons.attach_file_rounded, color: AppColors.primary),
+                                onPressed: () => _showAttachmentOptions(context, controller),
+                              ),
+                              Expanded(
+                                child: Container(
+                                  padding: const EdgeInsets.symmetric(horizontal: 6),
+                                  decoration: BoxDecoration(
+                                    color: isDark ? AppColors.darkBackground : AppColors.lightBackground,
+                                    borderRadius: BorderRadius.circular(24),
+                                  ),
+                                  child: Row(
+                                    children: [
+                                      IconButton(
+                                        icon: Icon(
+                                          controller.isEmojiPickerVisible.value
+                                              ? Icons.keyboard_rounded
+                                              : Icons.sentiment_satisfied_alt_rounded,
+                                          color: AppColors.primary,
+                                          size: 22,
+                                        ),
+                                        onPressed: controller.toggleEmojiPicker,
+                                      ),
+                                      Expanded(
+                                        child: TextField(
+                                          controller: controller.messageInputController,
+                                          onChanged: controller.onTextChanged,
+                                          textCapitalization: TextCapitalization.sentences,
+                                          maxLines: 4,
+                                          minLines: 1,
+                                          style: const TextStyle(fontSize: 14),
+                                          decoration: const InputDecoration(
+                                            hintText: 'Type a message...',
+                                            border: InputBorder.none,
+                                          ),
+                                        ),
+                                      ),
+                                    ],
+                                  ),
+                                ),
+                              ),
+                              const SizedBox(width: 6),
+                              IconButton(
+                                icon: const Icon(Icons.mic_rounded, color: AppColors.primary),
+                                onPressed: controller.startVoiceRecording,
+                              ),
+                              GestureDetector(
+                                onTap: controller.sendMessage,
+                                child: Container(
+                                  width: 44,
+                                  height: 44,
+                                  decoration: const BoxDecoration(
+                                    color: AppColors.primary,
+                                    shape: BoxShape.circle,
+                                  ),
+                                  child: const Center(
+                                    child: Icon(
+                                      Icons.send_rounded,
+                                      color: Colors.white,
+                                      size: 20,
+                                    ),
+                                  ),
+                                ),
+                              ),
+                            ],
+                          ),
+                        )),
             ),
 
             // In-App Emoji Picker Dock

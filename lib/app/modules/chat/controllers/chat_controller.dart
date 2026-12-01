@@ -30,6 +30,7 @@ class ChatController extends GetxController {
   final RxBool isSending = false.obs;
   final RxBool isUploadingMedia = false.obs;
   final RxBool isPartnerTyping = false.obs;
+  final RxBool isLeftGroup = false.obs;
 
   final RxBool isRecordingVoiceNote = false.obs;
   final RxInt recordingSeconds = 0.obs;
@@ -87,6 +88,12 @@ class ChatController extends GetxController {
   Future<void> _loadChatHistory() async {
     isLoading.value = true;
     try {
+      if (isGroup) {
+        final participants = await _chatRepository.getGroupParticipants(chatId);
+        final isMember = participants.any((m) => m.id == currentUserId);
+        isLeftGroup.value = !isMember;
+      }
+
       final history = await _chatRepository.getChatMessages(chatId);
       messages.assignAll(history);
       await _chatRepository.markMessagesAsRead(chatId);
@@ -154,6 +161,8 @@ class ChatController extends GetxController {
 
   /// Send a text message
   Future<void> sendMessage() async {
+    if (isLeftGroup.value) return;
+
     final text = messageInputController.text.trim();
     if (text.isEmpty) return;
 
@@ -183,6 +192,8 @@ class ChatController extends GetxController {
 
   /// Send an Image Message (Camera or Gallery)
   Future<void> sendImage(bool fromCamera) async {
+    if (isLeftGroup.value) return;
+
     final File? file = fromCamera
         ? await _mediaService.pickImageFromCamera()
         : await _mediaService.pickImageFromGallery();
@@ -228,6 +239,8 @@ class ChatController extends GetxController {
 
   /// Send a Document/File Message (.pdf, .doc, .zip, etc.)
   Future<void> sendDocument() async {
+    if (isLeftGroup.value) return;
+
     final File? file = await _mediaService.pickDocument();
     if (file == null) return;
 
@@ -271,6 +284,8 @@ class ChatController extends GetxController {
 
   /// Start recording voice note
   Future<void> startVoiceRecording() async {
+    if (isLeftGroup.value) return;
+
     final success = await _mediaService.startAudioRecording();
     if (success) {
       isRecordingVoiceNote.value = true;
@@ -284,6 +299,8 @@ class ChatController extends GetxController {
 
   /// Stop and send voice note
   Future<void> stopAndSendVoiceNote() async {
+    if (isLeftGroup.value) return;
+
     _recordTimer?.cancel();
     isRecordingVoiceNote.value = false;
 
