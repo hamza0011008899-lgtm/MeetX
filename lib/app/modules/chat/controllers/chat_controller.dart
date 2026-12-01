@@ -7,12 +7,14 @@ import 'package:supabase_flutter/supabase_flutter.dart';
 import '../../../data/models/chat_model.dart';
 import '../../../data/models/message_model.dart';
 import '../../../data/models/user_model.dart';
+import '../../../data/repositories/auth_repository.dart';
 import '../../../data/repositories/chat_repository.dart';
 import '../../../services/auth_service.dart';
 import '../../../services/media_service.dart';
 
 class ChatController extends GetxController {
   final ChatRepository _chatRepository = ChatRepository();
+  final AuthRepository _authRepository = AuthRepository();
   final AuthService _authService = Get.find<AuthService>();
   final MediaService _mediaService = Get.find<MediaService>();
 
@@ -95,7 +97,14 @@ class ChatController extends GetxController {
       }
 
       final history = await _chatRepository.getChatMessages(chatId);
-      messages.assignAll(history);
+
+      // Filter out messages from blocked users
+      final blockedUsers = await _authRepository.getBlockedUsers();
+      final blockedIds = blockedUsers.map((u) => u.id).toSet();
+
+      final filteredHistory = history.where((m) => !blockedIds.contains(m.senderId)).toList();
+
+      messages.assignAll(filteredHistory);
       await _chatRepository.markMessagesAsRead(chatId);
       _scrollToBottom();
     } catch (e) {
@@ -113,7 +122,14 @@ class ChatController extends GetxController {
   void _subscribeToRealtime() {
     _realtimeChannel = _chatRepository.subscribeToMessages(
       chatId,
-      (newMessage) {
+      (newMessage) async {
+        // Filter out messages from blocked users
+        final isBlocked = await _authRepository.isUserBlocked(newMessage.senderId);
+        if (isBlocked) {
+          debugPrint('DEBUG Ignored message from blocked user ${newMessage.senderId}');
+          return;
+        }
+
         // Avoid duplicate messages if already added
         if (!messages.any((m) => m.id == newMessage.id)) {
           messages.add(newMessage);
@@ -135,14 +151,17 @@ class ChatController extends GetxController {
     // Listen to real-time typing broadcasts
     _realtimeChannel?.onBroadcast(
       event: 'typing',
-      callback: (payload) {
+      callback: (payload) async {
         final senderId = payload['sender_id'] as String?;
-        if (senderId != currentUserId) {
-          isPartnerTyping.value = true;
-          _typingTimer?.cancel();
-          _typingTimer = Timer(const Duration(seconds: 2), () {
-            isPartnerTyping.value = false;
-          });
+        if (senderId != null && senderId != currentUserId) {
+          final isBlocked = await _authRepository.isUserBlocked(senderId);
+          if (!isBlocked) {
+            isPartnerTyping.value = true;
+            _typingTimer?.cancel();
+            _typingTimer = Timer(const Duration(seconds: 2), () {
+              isPartnerTyping.value = false;
+            });
+          }
         }
       },
     );
@@ -150,6 +169,10 @@ class ChatController extends GetxController {
 
   /// Broadcast typing status to partner
   void onTextChanged(String text) {
+    if (text.isEmpty) {
+      isPartnerTyping.value = false;
+    }
+
     if (_broadcastDebounce?.isActive ?? false) return;
     _broadcastDebounce = Timer(const Duration(milliseconds: 800), () {});
 

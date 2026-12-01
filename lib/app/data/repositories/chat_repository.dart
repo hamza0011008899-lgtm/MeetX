@@ -5,6 +5,7 @@ import '../../services/supabase_service.dart';
 import '../models/chat_model.dart';
 import '../models/message_model.dart';
 import '../models/user_model.dart';
+import 'auth_repository.dart';
 
 class ChatRepository {
   final SupabaseClient _client = Get.find<SupabaseService>().client;
@@ -29,7 +30,7 @@ class ChatRepository {
     }
   }
 
-  /// Fetch all users or search by query
+  /// Fetch all users or search by query (excluding self and blocked users)
   Future<List<UserModel>> searchUsers(String query) async {
     final uid = currentUserId;
     if (uid == null) return [];
@@ -44,9 +45,14 @@ class ChatRepository {
 
       final list = (response as List).map((json) => UserModel.fromJson(json)).toList();
 
-      if (q.isEmpty) return list;
+      // Filter out blocked contacts
+      final blockedList = await AuthRepository().getBlockedUsers();
+      final blockedIds = blockedList.map((u) => u.id).toSet();
+      final filteredList = list.where((user) => !blockedIds.contains(user.id)).toList();
 
-      return list.where((user) {
+      if (q.isEmpty) return filteredList;
+
+      return filteredList.where((user) {
         final username = user.username.toLowerCase();
         final displayName = (user.displayName ?? '').toLowerCase();
         return username.contains(q) || displayName.contains(q);
