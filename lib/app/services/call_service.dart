@@ -180,7 +180,8 @@ class CallService extends GetxService {
               candidateMap['sdpMLineIndex'] as int?,
             );
 
-            if (peerConnection != null && peerConnection!.getRemoteDescription() != null) {
+            final remoteDesc = await peerConnection?.getRemoteDescription();
+            if (peerConnection != null && remoteDesc != null) {
               await peerConnection!.addCandidate(candidate);
             } else {
               _pendingIceCandidates.add(candidate);
