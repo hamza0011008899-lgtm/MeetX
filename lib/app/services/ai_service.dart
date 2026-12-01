@@ -6,9 +6,7 @@ import 'package:http/http.dart' as http;
 import '../data/models/message_model.dart';
 
 class AiService extends GetxService {
-  String _modelUrl = "https://api-inference.huggingface.co/models/meetx_chat_summarizer";
-
-  String get _apiToken => dotenv.env['HF_TOKEN'] ?? '';
+  String _modelUrl = "https://api-inference.huggingface.co/models/HamzaAhmed001/meetx_chat_summarizer";
 
   void setModelUrl(String url) {
     _modelUrl = url;
@@ -16,6 +14,8 @@ class AiService extends GetxService {
 
   /// Summarize recent chat messages into key bullet points
   Future<String> summarizeMessages(List<MessageModel> messages) async {
+    final token = dotenv.env['HF_TOKEN'] ?? '';
+
     // Filter out non-text/system messages
     final textMessages = messages
         .where((m) => m.type == 'text' && m.content != null && m.content!.isNotEmpty)
@@ -39,7 +39,7 @@ class AiService extends GetxService {
         Uri.parse(_modelUrl),
         headers: {
           "Content-Type": "application/json",
-          if (_apiToken.isNotEmpty) "Authorization": "Bearer $_apiToken",
+          if (token.isNotEmpty) "Authorization": "Bearer $token",
         },
         body: jsonEncode({
           "inputs": prompt,
