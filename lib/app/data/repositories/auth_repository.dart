@@ -44,6 +44,25 @@ class AuthRepository {
     return response;
   }
 
+  /// Check if email is already registered in profiles database
+  Future<bool> isEmailRegistered(String email) async {
+    final q = email.trim().toLowerCase();
+    if (q.isEmpty) return false;
+
+    try {
+      final response = await _client
+          .from('profiles')
+          .select('id')
+          .eq('email', q)
+          .maybeSingle();
+
+      return response != null;
+    } catch (e) {
+      debugPrint('DEBUG isEmailRegistered error: $e');
+      return false;
+    }
+  }
+
   /// Sign in using Google OAuth
   Future<bool> signInWithGoogle() async {
     return await _client.auth.signInWithOAuth(
@@ -57,7 +76,7 @@ class AuthRepository {
   Future<void> resetPassword(String email) async {
     await _client.auth.resetPasswordForEmail(
       email,
-      redirectTo: 'io.supabase.meetx://reset-password',
+      redirectTo: 'io.supabase.meetx://login-callback',
     );
   }
 
@@ -138,6 +157,7 @@ class AuthRepository {
 
         await _client.from('profiles').upsert({
           'id': user.id,
+          'email': user.email,
           'username': username,
           'display_name': displayName,
           'avatar_url': avatarUrl,

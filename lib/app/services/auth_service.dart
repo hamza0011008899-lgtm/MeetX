@@ -89,8 +89,85 @@ class AuthService extends GetxService with WidgetsBindingObserver {
       } else if (event == AuthChangeEvent.tokenRefreshed) {
         final profile = await _authRepository.getCurrentProfile();
         currentUser.value = profile;
+      } else if (event == AuthChangeEvent.passwordRecovery) {
+        _showPasswordResetDialog();
       }
     });
+  }
+
+  /// Show password reset dialog when deep link is clicked in email
+  void _showPasswordResetDialog() {
+    final newPasswordController = TextEditingController();
+    final confirmPasswordController = TextEditingController();
+
+    Get.defaultDialog(
+      title: 'Reset Password 🔒',
+      titleStyle: const TextStyle(fontWeight: FontWeight.bold, fontSize: 18),
+      content: Padding(
+        padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
+        child: Column(
+          children: [
+            TextField(
+              controller: newPasswordController,
+              obscureText: true,
+              decoration: const InputDecoration(
+                labelText: 'New Password',
+                border: OutlineInputBorder(),
+              ),
+            ),
+            const SizedBox(height: 12),
+            TextField(
+              controller: confirmPasswordController,
+              obscureText: true,
+              decoration: const InputDecoration(
+                labelText: 'Confirm Password',
+                border: OutlineInputBorder(),
+              ),
+            ),
+          ],
+        ),
+      ),
+      textConfirm: 'Update Password',
+      textCancel: 'Cancel',
+      confirmTextColor: Colors.white,
+      buttonColor: const Color(0xFF6C5CE7),
+      onConfirm: () async {
+        final pass = newPasswordController.text.trim();
+        final confirm = confirmPasswordController.text.trim();
+
+        if (pass.isEmpty || confirm.isEmpty) {
+          Get.snackbar('Error', 'Please enter and confirm your new password.', snackPosition: SnackPosition.BOTTOM);
+          return;
+        }
+
+        if (pass != confirm) {
+          Get.snackbar('Mismatch ⚠️', 'Passwords do not match.', snackPosition: SnackPosition.BOTTOM);
+          return;
+        }
+
+        if (pass.length < 8 ||
+            !RegExp(r'[A-Z]').hasMatch(pass) ||
+            !RegExp(r'[0-9]').hasMatch(pass) ||
+            !RegExp(r'[!@#$%^&*(),.?":{}|<>\-_=+]').hasMatch(pass)) {
+          Get.snackbar(
+            'Weak Password ⚠️',
+            'Password must be at least 8 chars long with 1 uppercase letter, 1 number, and 1 special char.',
+            snackPosition: SnackPosition.BOTTOM,
+            duration: const Duration(seconds: 4),
+          );
+          return;
+        }
+
+        try {
+          await _authRepository.changePassword(pass);
+          Get.back();
+          Get.snackbar('Success 🎉', 'Your password has been reset successfully.', snackPosition: SnackPosition.BOTTOM);
+          Get.offAllNamed(Routes.HOME);
+        } catch (e) {
+          Get.snackbar('Error', 'Failed to update password.', snackPosition: SnackPosition.BOTTOM);
+        }
+      },
+    );
   }
 
   /// Refresh the current user's profile from database

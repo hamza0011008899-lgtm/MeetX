@@ -25,6 +25,27 @@ class AuthController extends GetxController {
   final RxBool isLoading = false.obs;
   final RxBool isPasswordVisible = false.obs;
 
+  /// Strict password policy validator
+  String? validatePassword(String? value) {
+    if (value == null || value.trim().isEmpty) {
+      return 'Please enter a password';
+    }
+    final pass = value.trim();
+    if (pass.length < 8) {
+      return 'Password must be at least 8 characters long';
+    }
+    if (!RegExp(r'[A-Z]').hasMatch(pass)) {
+      return 'Password must contain at least 1 uppercase letter (A-Z)';
+    }
+    if (!RegExp(r'[0-9]').hasMatch(pass)) {
+      return 'Password must contain at least 1 number (0-9)';
+    }
+    if (!RegExp(r'[!@#$%^&*(),.?":{}|<>\-_=+]').hasMatch(pass)) {
+      return 'Password must contain at least 1 special character (!@#\$...)';
+    }
+    return null;
+  }
+
   /// Toggle between Sign In and Sign Up modes and switch focus
   void toggleAuthMode() {
     isSignUp.value = !isSignUp.value;
@@ -74,7 +95,7 @@ class AuthController extends GetxController {
   /// Send Password Reset Email
   Future<void> sendForgotPassword(String email) async {
     final trimmedEmail = email.trim();
-    if (trimmedEmail.isEmpty || !RegExp(r'^[\w-\.]+@([\w-]+\.)+[\w-]{2,4}$').hasMatch(trimmedEmail)) {
+    if (trimmedEmail.isEmpty || !RegExp(r'^[\w-.]+@([\w-]+\.)+[\w-]{2,4}$').hasMatch(trimmedEmail)) {
       Get.snackbar(
         'Invalid Email',
         'Please enter a valid email address to reset password.',
@@ -116,11 +137,45 @@ class AuthController extends GetxController {
     isLoading.value = true;
     try {
       if (isSignUp.value) {
-        // Handle Registration
+        final email = emailController.text.trim();
+        final username = usernameController.text.trim();
+        final password = passwordController.text.trim();
+
+        // 1. Check if email is already registered
+        final isEmailTaken = await _authRepository.isEmailRegistered(email);
+        if (isEmailTaken) {
+          Get.snackbar(
+            'Email Already Registered ⚠️',
+            'An account with email "$email" already exists. Please sign in instead.',
+            snackPosition: SnackPosition.BOTTOM,
+            backgroundColor: Colors.orangeAccent,
+            colorText: Colors.white,
+            duration: const Duration(seconds: 4),
+          );
+          isLoading.value = false;
+          return;
+        }
+
+        // 2. Check if username is already taken
+        final isUsernameAvailable = await _authRepository.isUsernameAvailable(username);
+        if (!isUsernameAvailable) {
+          Get.snackbar(
+            'Username Taken ⚠️',
+            'Username "$username" is already taken. Please choose a different username.',
+            snackPosition: SnackPosition.BOTTOM,
+            backgroundColor: Colors.orangeAccent,
+            colorText: Colors.white,
+            duration: const Duration(seconds: 4),
+          );
+          isLoading.value = false;
+          return;
+        }
+
+        // 3. Handle Registration
         final response = await _authRepository.signUp(
-          email: emailController.text.trim(),
-          password: passwordController.text.trim(),
-          username: usernameController.text.trim(),
+          email: email,
+          password: password,
+          username: username,
         );
 
         if (response.user != null) {
@@ -129,7 +184,7 @@ class AuthController extends GetxController {
             Get.defaultDialog(
               title: 'Verify Your Email 📧',
               titleStyle: const TextStyle(fontWeight: FontWeight.bold, fontSize: 18),
-              middleText: 'A verification link has been sent to ${emailController.text.trim()}.\n\nPlease check your inbox and confirm your email before signing in.',
+              middleText: 'A verification link has been sent to $email.\n\nPlease check your inbox and confirm your email before signing in.',
               textConfirm: 'Got it!',
               confirmTextColor: Colors.white,
               buttonColor: const Color(0xFF6C5CE7),

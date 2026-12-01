@@ -274,7 +274,7 @@ class AuthView extends StatelessWidget {
                           ),
                           const SizedBox(height: 12),
 
-                          // Password Input Field
+                          // Password Input Field with Strict Password Policy
                           Obx(
                             () => TextFormField(
                               controller: controller.passwordController,
@@ -301,11 +301,11 @@ class AuthView extends StatelessWidget {
                                 ),
                               ),
                               validator: (value) {
+                                if (controller.isSignUp.value) {
+                                  return controller.validatePassword(value);
+                                }
                                 if (value == null || value.trim().isEmpty) {
                                   return 'Please enter your password';
-                                }
-                                if (value.trim().length < 6) {
-                                  return 'Password must be at least 6 characters';
                                 }
                                 return null;
                               },
