@@ -6,6 +6,7 @@ class UserModel {
   final String? avatarUrl;
   final String? statusMessage;
   final bool isOnline;
+  final bool isAdmin;
   final DateTime? lastSeen;
   final DateTime? createdAt;
 
@@ -17,12 +18,13 @@ class UserModel {
     this.avatarUrl,
     this.statusMessage,
     this.isOnline = false,
+    this.isAdmin = false,
     this.lastSeen,
     this.createdAt,
   });
 
   /// Factory constructor to create a UserModel from Supabase JSON map
-  factory UserModel.fromJson(Map<String, dynamic> json, {String? userEmail}) {
+  factory UserModel.fromJson(Map<String, dynamic> json, {String? userEmail, bool isAdmin = false}) {
     return UserModel(
       id: json['id'] as String,
       email: userEmail ?? json['email'] as String? ?? '',
@@ -31,6 +33,7 @@ class UserModel {
       avatarUrl: json['avatar_url'] as String?,
       statusMessage: json['status_message'] as String? ?? 'Hey there! I am using MeetX.',
       isOnline: json['is_online'] as bool? ?? false,
+      isAdmin: isAdmin || (json['is_admin'] as bool? ?? false),
       lastSeen: json['last_seen'] != null ? DateTime.tryParse(json['last_seen'] as String) : null,
       createdAt: json['created_at'] != null ? DateTime.tryParse(json['created_at'] as String) : null,
     );
@@ -45,6 +48,7 @@ class UserModel {
       'avatar_url': avatarUrl,
       'status_message': statusMessage,
       'is_online': isOnline,
+      'is_admin': isAdmin,
       'last_seen': lastSeen?.toIso8601String(),
     };
   }
@@ -58,6 +62,7 @@ class UserModel {
     String? avatarUrl,
     String? statusMessage,
     bool? isOnline,
+    bool? isAdmin,
     DateTime? lastSeen,
     DateTime? createdAt,
   }) {
@@ -69,6 +74,7 @@ class UserModel {
       avatarUrl: avatarUrl ?? this.avatarUrl,
       statusMessage: statusMessage ?? this.statusMessage,
       isOnline: isOnline ?? this.isOnline,
+      isAdmin: isAdmin ?? this.isAdmin,
       lastSeen: lastSeen ?? this.lastSeen,
       createdAt: createdAt ?? this.createdAt,
     );

@@ -1,5 +1,6 @@
 import 'package:flutter/foundation.dart';
 import 'package:get/get.dart';
+import 'package:supabase_flutter/supabase_flutter.dart';
 import '../../../data/models/chat_model.dart';
 import '../../../data/models/message_model.dart';
 import '../../../data/repositories/chat_repository.dart';
@@ -13,6 +14,8 @@ class HomeController extends GetxController {
   final RxList<MessageModel> callHistory = <MessageModel>[].obs;
   final RxBool isLoading = true.obs;
 
+  RealtimeChannel? _globalRealtimeChannel;
+
   String get currentUserId => _authService.currentUser.value?.id ?? '';
 
   @override
@@ -20,6 +23,7 @@ class HomeController extends GetxController {
     super.onInit();
     loadUserChats();
     loadCallHistory();
+    _subscribeToGlobalRealtime();
   }
 
   @override
@@ -29,7 +33,22 @@ class HomeController extends GetxController {
     loadCallHistory();
   }
 
-  /// Load user active conversation list
+  /// Subscribe to global message changes for live conversations list updates
+  void _subscribeToGlobalRealtime() {
+    _globalRealtimeChannel?.unsubscribe();
+    _globalRealtimeChannel = Supabase.instance.client.channel('public:global_messages');
+    _globalRealtimeChannel?.onPostgresChanges(
+      event: PostgresChangeEvent.all,
+      schema: 'public',
+      table: 'messages',
+      callback: (_) {
+        loadUserChatsSilently();
+        loadCallHistory();
+      },
+    ).subscribe();
+  }
+
+  /// Load user active conversation list with loading indicator
   Future<void> loadUserChats() async {
     isLoading.value = true;
     try {
@@ -43,6 +62,14 @@ class HomeController extends GetxController {
     }
   }
 
+  /// Silent background update when new message arrives
+  Future<void> loadUserChatsSilently() async {
+    try {
+      final chats = await _chatRepository.getUserChats();
+      chatList.assignAll(chats);
+    } catch (_) {}
+  }
+
   /// Load recent call history for Calls tab
   Future<void> loadCallHistory() async {
     try {
@@ -51,5 +78,11 @@ class HomeController extends GetxController {
     } catch (e) {
       debugPrint('DEBUG loadCallHistory error: $e');
     }
+  }
+
+  @override
+  void onClose() {
+    _globalRealtimeChannel?.unsubscribe();
+    super.onClose();
   }
 }

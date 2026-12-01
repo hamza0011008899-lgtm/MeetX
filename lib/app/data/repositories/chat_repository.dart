@@ -112,8 +112,8 @@ class ChatRepository {
 
       // 4. Add both users to chat_participants
       await _client.from('chat_participants').insert([
-        {'chat_id': newChatId, 'user_id': uid},
-        {'chat_id': newChatId, 'user_id': otherUserId},
+        {'chat_id': newChatId, 'user_id': uid, 'is_admin': false},
+        {'chat_id': newChatId, 'user_id': otherUserId, 'is_admin': false},
       ]);
 
       return newChatId;
@@ -138,19 +138,151 @@ class ChatRepository {
 
       final newChatId = newChatResponse['id'] as String;
 
-      // 2. Ensure creator is in participants
+      // 2. Ensure creator is in participants with is_admin = true
       final allMemberIds = {uid, ...memberIds}.toList();
 
-      final participantRows = allMemberIds
-          .map((memberId) => {'chat_id': newChatId, 'user_id': memberId})
-          .toList();
+      final participantRows = allMemberIds.map((memberId) {
+        return {
+          'chat_id': newChatId,
+          'user_id': memberId,
+          'is_admin': memberId == uid,
+        };
+      }).toList();
 
       await _client.from('chat_participants').insert(participantRows);
+
+      // 3. System message
+      final creatorProfile = await getProfileById(uid);
+      final creatorName = creatorProfile?.displayName ?? creatorProfile?.username ?? 'Admin';
+      await sendMessage(
+        chatId: newChatId,
+        content: '$creatorName created group "$groupName"',
+        type: 'system',
+      );
 
       return newChatId;
     } catch (e) {
       debugPrint('DEBUG createGroupChat error: $e');
       rethrow;
+    }
+  }
+
+  /// Fetch participants for a group with isAdmin flags
+  Future<List<UserModel>> getGroupParticipants(String chatId) async {
+    try {
+      final response = await _client
+          .from('chat_participants')
+          .select('user_id, is_admin')
+          .eq('chat_id', chatId);
+
+      final List<UserModel> list = [];
+      for (final row in response as List) {
+        final userId = row['user_id'] as String;
+        final isAdmin = row['is_admin'] as bool? ?? false;
+        final profile = await getProfileById(userId);
+        if (profile != null) {
+          list.add(profile.copyWith(isAdmin: isAdmin));
+        }
+      }
+      return list;
+    } catch (e) {
+      debugPrint('DEBUG getGroupParticipants error: $e');
+      return [];
+    }
+  }
+
+  /// Update group name or avatar URL
+  Future<void> updateGroupInfo(String chatId, {String? name, String? avatarUrl}) async {
+    final updates = <String, dynamic>{
+      'updated_at': DateTime.now().toIso8601String(),
+    };
+    if (name != null) updates['name'] = name;
+    if (avatarUrl != null) updates['avatar_url'] = avatarUrl;
+
+    await _client.from('chats').update(updates).eq('id', chatId);
+  }
+
+  /// Make a group member an admin
+  Future<void> makeGroupAdmin({
+    required String chatId,
+    required String targetUserId,
+    required String currentUserName,
+    required String targetUserName,
+  }) async {
+    await _client
+        .from('chat_participants')
+        .update({'is_admin': true})
+        .eq('chat_id', chatId)
+        .eq('user_id', targetUserId);
+
+    await sendMessage(
+      chatId: chatId,
+      content: '$currentUserName made $targetUserName an admin',
+      type: 'system',
+    );
+  }
+
+  /// Remove a member from group
+  Future<void> removeGroupMember({
+    required String chatId,
+    required String targetUserId,
+    required String currentUserName,
+    required String targetUserName,
+  }) async {
+    await _client
+        .from('chat_participants')
+        .delete()
+        .eq('chat_id', chatId)
+        .eq('user_id', targetUserId);
+
+    await sendMessage(
+      chatId: chatId,
+      content: '$currentUserName removed $targetUserName',
+      type: 'system',
+    );
+  }
+
+  /// Leave group
+  Future<void> leaveGroup({
+    required String chatId,
+    required String currentUserName,
+  }) async {
+    final uid = currentUserId;
+    if (uid == null) return;
+
+    await _client
+        .from('chat_participants')
+        .delete()
+        .eq('chat_id', chatId)
+        .eq('user_id', uid);
+
+    await sendMessage(
+      chatId: chatId,
+      content: '$currentUserName left the group',
+      type: 'system',
+    );
+  }
+
+  /// Add new members to group
+  Future<void> addGroupMembers({
+    required String chatId,
+    required List<String> memberIds,
+    required String currentUserName,
+  }) async {
+    final participantRows = memberIds
+        .map((id) => {'chat_id': chatId, 'user_id': id, 'is_admin': false})
+        .toList();
+
+    await _client.from('chat_participants').insert(participantRows);
+
+    for (final memberId in memberIds) {
+      final profile = await getProfileById(memberId);
+      final memberName = profile?.displayName ?? profile?.username ?? 'a member';
+      await sendMessage(
+        chatId: chatId,
+        content: '$currentUserName added $memberName',
+        type: 'system',
+      );
     }
   }
 

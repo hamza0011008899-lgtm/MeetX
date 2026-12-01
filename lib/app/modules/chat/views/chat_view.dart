@@ -9,6 +9,7 @@ import '../../../theme/app_colors.dart';
 import '../../../widgets/voice_note_player.dart';
 import '../../profile/views/user_profile_view.dart';
 import '../controllers/chat_controller.dart';
+import 'group_details_view.dart';
 
 class ChatView extends StatelessWidget {
   const ChatView({super.key});
@@ -245,7 +246,16 @@ class ChatView extends StatelessWidget {
         titleSpacing: 0,
         title: GestureDetector(
           onTap: () {
-            if (controller.targetUser != null) {
+            if (controller.isGroup) {
+              Get.to(
+                () => const GroupDetailsView(),
+                arguments: {
+                  'chatId': controller.chatId,
+                  'chat': controller.chat,
+                  'groupName': controller.title,
+                },
+              );
+            } else if (controller.targetUser != null) {
               Get.to(() => UserProfileView(user: controller.targetUser!));
             }
           },
@@ -285,7 +295,7 @@ class ChatView extends StatelessWidget {
                         controller.isPartnerTyping.value
                             ? 'typing...'
                             : (controller.isGroup
-                                ? 'Group Chat'
+                                ? 'Tap for group info'
                                 : (controller.targetUser?.isOnline == true ? 'Online' : 'Offline')),
                         style: TextStyle(
                           fontSize: 11,
@@ -424,9 +434,33 @@ class ChatView extends StatelessWidget {
                     final isAudio = message.type == 'audio' && message.mediaUrl != null;
                     final isFile = message.type == 'file' && message.mediaUrl != null;
                     final isCall = message.type == 'call';
+                    final isSystem = message.type == 'system';
                     final isMissed = (message.content ?? '').contains('Missed');
                     final senderName = message.sender?.displayName ?? message.sender?.username;
                     final memberColor = _getMemberColor(message.senderId);
+
+                    // WhatsApp-Style System Event Badge
+                    if (isSystem) {
+                      return Center(
+                        child: Container(
+                          margin: const EdgeInsets.symmetric(vertical: 8),
+                          padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 6),
+                          decoration: BoxDecoration(
+                            color: (isDark ? Colors.white : Colors.black).withAlpha(18),
+                            borderRadius: BorderRadius.circular(12),
+                          ),
+                          child: Text(
+                            message.content ?? 'System Event',
+                            textAlign: TextAlign.center,
+                            style: TextStyle(
+                              fontSize: 11.5,
+                              fontWeight: FontWeight.w600,
+                              color: isDark ? AppColors.textSecondaryDark : AppColors.textSecondaryLight,
+                            ),
+                          ),
+                        ),
+                      );
+                    }
 
                     return Align(
                       alignment: isMe ? Alignment.centerRight : Alignment.centerLeft,
