@@ -6,6 +6,8 @@ import '../../../data/repositories/auth_repository.dart';
 import '../../../routes/app_pages.dart';
 import '../../../services/auth_service.dart';
 import '../../../theme/app_colors.dart';
+import '../../status/controllers/status_controller.dart';
+import '../../status/views/status_story_view.dart';
 import '../controllers/home_controller.dart';
 
 class HomeView extends StatelessWidget {
@@ -258,7 +260,7 @@ class HomeView extends StatelessWidget {
             _buildChatsTab(context, controller, authService, isDark),
 
             // TAB 2: Status
-            _buildStatusTab(context, isDark),
+            _buildStatusTab(context, authService, isDark),
 
             // TAB 3: Calls
             _buildCallsTab(context, controller, isDark),
@@ -539,43 +541,157 @@ class HomeView extends StatelessWidget {
     });
   }
 
-  Widget _buildStatusTab(BuildContext context, bool isDark) {
-    return Center(
-      child: Column(
-        mainAxisAlignment: MainAxisAlignment.center,
-        children: [
-          Container(
-            padding: const EdgeInsets.all(24),
-            decoration: BoxDecoration(
-              color: AppColors.primary.withAlpha(20),
-              shape: BoxShape.circle,
-            ),
-            child: const Icon(
-              Icons.donut_large_rounded,
-              size: 56,
-              color: AppColors.primary,
-            ),
+  Widget _buildStatusTab(BuildContext context, AuthService authService, bool isDark) {
+    final statusController = Get.put(StatusController());
+
+    return Obx(() {
+      final user = authService.currentUser.value;
+      final myStatuses = statusController.myStatuses;
+      final contactStatuses = statusController.contactStatuses;
+
+      return RefreshIndicator(
+        onRefresh: statusController.loadStatuses,
+        color: AppColors.primary,
+        child: SingleChildScrollView(
+          physics: const AlwaysScrollableScrollPhysics(),
+          padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              // My Status Card
+              Container(
+                decoration: BoxDecoration(
+                  color: isDark ? AppColors.darkSurface : AppColors.lightSurface,
+                  borderRadius: BorderRadius.circular(16),
+                  boxShadow: [
+                    BoxShadow(
+                      color: Colors.black.withAlpha(isDark ? 30 : 6),
+                      blurRadius: 8,
+                      offset: const Offset(0, 2),
+                    ),
+                  ],
+                ),
+                child: ListTile(
+                  contentPadding: const EdgeInsets.symmetric(horizontal: 14, vertical: 6),
+                  leading: Stack(
+                    children: [
+                      CircleAvatar(
+                        radius: 25,
+                        backgroundColor: AppColors.primary.withAlpha(40),
+                        backgroundImage: myStatuses.isNotEmpty && myStatuses.first.mediaUrl != null
+                            ? NetworkImage(myStatuses.first.mediaUrl!)
+                            : (user?.avatarUrl != null ? NetworkImage(user!.avatarUrl!) : null),
+                        child: myStatuses.isEmpty && user?.avatarUrl == null
+                            ? Text(
+                                (user?.displayName ?? user?.username ?? 'U')[0].toUpperCase(),
+                                style: const TextStyle(color: AppColors.primary, fontWeight: FontWeight.bold),
+                              )
+                            : null,
+                      ),
+                      Positioned(
+                        right: 0,
+                        bottom: 0,
+                        child: Container(
+                          padding: const EdgeInsets.all(2),
+                          decoration: const BoxDecoration(
+                            color: AppColors.primary,
+                            shape: BoxShape.circle,
+                          ),
+                          child: const Icon(Icons.add, color: Colors.white, size: 14),
+                        ),
+                      ),
+                    ],
+                  ),
+                  title: const Text('My Status', style: TextStyle(fontWeight: FontWeight.bold, fontSize: 15.5)),
+                  subtitle: Text(
+                    myStatuses.isNotEmpty
+                        ? '${myStatuses.length} active story'
+                        : 'Tap to add status update',
+                    style: TextStyle(fontSize: 12.5, color: isDark ? AppColors.textSecondaryDark : AppColors.textSecondaryLight),
+                  ),
+                  onTap: () {
+                    if (myStatuses.isNotEmpty) {
+                      Get.to(() => StatusStoryView(status: myStatuses.first));
+                    } else {
+                      statusController.postPhotoStatus(false);
+                    }
+                  },
+                ),
+              ),
+              const SizedBox(height: 20),
+
+              const Text(
+                'Recent Updates',
+                style: TextStyle(fontSize: 14, fontWeight: FontWeight.bold, color: AppColors.primary),
+              ),
+              const SizedBox(height: 10),
+
+              if (contactStatuses.isEmpty)
+                Center(
+                  child: Padding(
+                    padding: const EdgeInsets.symmetric(vertical: 40),
+                    child: Text(
+                      'No recent status updates from your contacts',
+                      style: TextStyle(
+                        fontSize: 13,
+                        color: isDark ? AppColors.textSecondaryDark : AppColors.textSecondaryLight,
+                      ),
+                    ),
+                  ),
+                )
+              else
+                ListView.builder(
+                  shrinkWrap: true,
+                  physics: const NeverScrollableScrollPhysics(),
+                  itemCount: contactStatuses.length,
+                  itemBuilder: (context, index) {
+                    final status = contactStatuses[index];
+                    final name = status.user?.displayName ?? status.user?.username ?? 'Contact';
+                    final avatar = status.user?.avatarUrl;
+
+                    return Container(
+                      margin: const EdgeInsets.only(bottom: 10),
+                      decoration: BoxDecoration(
+                        color: isDark ? AppColors.darkSurface : AppColors.lightSurface,
+                        borderRadius: BorderRadius.circular(16),
+                        boxShadow: [
+                          BoxShadow(
+                            color: Colors.black.withAlpha(isDark ? 30 : 6),
+                            blurRadius: 8,
+                            offset: const Offset(0, 2),
+                          ),
+                        ],
+                      ),
+                      child: ListTile(
+                        leading: Container(
+                          padding: const EdgeInsets.all(2.5),
+                          decoration: const BoxDecoration(
+                            shape: BoxShape.circle,
+                            gradient: LinearGradient(
+                              colors: [AppColors.primary, AppColors.accentGradientEnd],
+                            ),
+                          ),
+                          child: CircleAvatar(
+                            radius: 23,
+                            backgroundColor: isDark ? AppColors.darkBackground : AppColors.lightBackground,
+                            backgroundImage: avatar != null ? NetworkImage(avatar) : null,
+                            child: avatar == null
+                                ? Text(name[0].toUpperCase(), style: const TextStyle(color: AppColors.primary, fontWeight: FontWeight.bold))
+                                : null,
+                          ),
+                        ),
+                        title: Text(name, style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 15)),
+                        subtitle: const Text('Tap to view 24h story', style: TextStyle(fontSize: 12)),
+                        onTap: () => Get.to(() => StatusStoryView(status: status)),
+                      ),
+                    );
+                  },
+                ),
+            ],
           ),
-          const SizedBox(height: 20),
-          Text(
-            'Status Updates',
-            style: TextStyle(
-              fontSize: 18,
-              fontWeight: FontWeight.bold,
-              color: isDark ? AppColors.textPrimaryDark : AppColors.textPrimaryLight,
-            ),
-          ),
-          const SizedBox(height: 6),
-          Text(
-            'Share stories with your contacts',
-            style: TextStyle(
-              fontSize: 14,
-              color: isDark ? AppColors.textSecondaryDark : AppColors.textSecondaryLight,
-            ),
-          ),
-        ],
-      ),
-    );
+        ),
+      );
+    });
   }
 
   Widget _buildCallsTab(BuildContext context, HomeController controller, bool isDark) {

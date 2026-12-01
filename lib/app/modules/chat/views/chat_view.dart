@@ -77,6 +77,15 @@ class ChatView extends StatelessWidget {
                     },
                   ),
                   _buildAttachmentItem(
+                    icon: Icons.videocam_rounded,
+                    label: 'Video',
+                    color: Colors.purpleAccent,
+                    onTap: () {
+                      Get.back();
+                      controller.sendVideo();
+                    },
+                  ),
+                  _buildAttachmentItem(
                     icon: Icons.insert_drive_file_rounded,
                     label: 'Document',
                     color: Colors.orangeAccent,
@@ -106,12 +115,12 @@ class ChatView extends StatelessWidget {
       child: Column(
         children: [
           CircleAvatar(
-            radius: 28,
+            radius: 26,
             backgroundColor: color.withAlpha(30),
-            child: Icon(icon, color: color, size: 28),
+            child: Icon(icon, color: color, size: 26),
           ),
-          const SizedBox(height: 8),
-          Text(label, style: const TextStyle(fontSize: 13, fontWeight: FontWeight.w600)),
+          const SizedBox(height: 6),
+          Text(label, style: const TextStyle(fontSize: 12, fontWeight: FontWeight.w600)),
         ],
       ),
     );
@@ -171,10 +180,10 @@ class ChatView extends StatelessWidget {
                 ),
 
               // Open Document Option (File Messages Only)
-              if (type == 'file' && message.mediaUrl != null)
+              if ((type == 'file' || type == 'video') && message.mediaUrl != null)
                 ListTile(
                   leading: const Icon(Icons.download_rounded, color: AppColors.primary),
-                  title: const Text('Open / Download Document'),
+                  title: Text(type == 'video' ? 'Play Video' : 'Open / Download Document'),
                   onTap: () {
                     Get.back();
                     _openDocument(message.mediaUrl!);
@@ -224,7 +233,7 @@ class ChatView extends StatelessWidget {
     } catch (e) {
       Get.snackbar(
         'Error',
-        'Could not open document',
+        'Could not open media',
         snackPosition: SnackPosition.BOTTOM,
       );
     }
@@ -431,6 +440,7 @@ class ChatView extends StatelessWidget {
                     final message = controller.messages[index];
                     final isMe = message.senderId == controller.currentUserId;
                     final isImage = message.type == 'image' && message.mediaUrl != null;
+                    final isVideoMsg = message.type == 'video' && message.mediaUrl != null;
                     final isAudio = message.type == 'audio' && message.mediaUrl != null;
                     final isFile = message.type == 'file' && message.mediaUrl != null;
                     final isCall = message.type == 'call';
@@ -468,7 +478,7 @@ class ChatView extends StatelessWidget {
                         onLongPress: () => _showMessageOptions(context, controller, message, isMe),
                         onTap: isImage
                             ? () => _openFullScreenImage(message.mediaUrl!)
-                            : (isFile ? () => _openDocument(message.mediaUrl!) : null),
+                            : ((isFile || isVideoMsg) ? () => _openDocument(message.mediaUrl!) : null),
                         child: Container(
                           margin: const EdgeInsets.only(bottom: 6),
                           constraints: BoxConstraints(
@@ -544,6 +554,26 @@ class ChatView extends StatelessWidget {
                                     ],
                                   ),
                                   const SizedBox(height: 2),
+                                ] else if (isVideoMsg) ...[
+                                  GestureDetector(
+                                    onTap: () => _openDocument(message.mediaUrl!),
+                                    child: Container(
+                                      width: 220,
+                                      height: 140,
+                                      decoration: BoxDecoration(
+                                        color: Colors.black54,
+                                        borderRadius: BorderRadius.circular(10),
+                                      ),
+                                      child: const Center(
+                                        child: CircleAvatar(
+                                          radius: 26,
+                                          backgroundColor: AppColors.primary,
+                                          child: Icon(Icons.play_arrow_rounded, color: Colors.white, size: 32),
+                                        ),
+                                      ),
+                                    ),
+                                  ),
+                                  const SizedBox(height: 2),
                                 ] else if (isFile) ...[
                                   Container(
                                     padding: const EdgeInsets.all(8),
@@ -592,6 +622,22 @@ class ChatView extends StatelessWidget {
                                       fit: BoxFit.cover,
                                       width: 220,
                                       height: 180,
+                                      errorBuilder: (context, error, stackTrace) {
+                                        return Container(
+                                          width: 220,
+                                          height: 140,
+                                          color: Colors.grey.withAlpha(40),
+                                          alignment: Alignment.center,
+                                          child: const Column(
+                                            mainAxisAlignment: MainAxisAlignment.center,
+                                            children: [
+                                              Icon(Icons.broken_image_rounded, color: Colors.grey, size: 36),
+                                              SizedBox(height: 4),
+                                              Text('Photo unavailable', style: TextStyle(fontSize: 11, color: Colors.grey)),
+                                            ],
+                                          ),
+                                        );
+                                      },
                                       loadingBuilder: (context, child, progress) {
                                         if (progress == null) return child;
                                         return const SizedBox(

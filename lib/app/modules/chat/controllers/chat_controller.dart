@@ -260,6 +260,50 @@ class ChatController extends GetxController {
     }
   }
 
+  /// Send a Video Message (.mp4)
+  Future<void> sendVideo() async {
+    if (isLeftGroup.value) return;
+
+    final File? file = await _mediaService.pickVideo();
+    if (file == null) return;
+
+    isUploadingMedia.value = true;
+    try {
+      final fileName = 'vid_${DateTime.now().millisecondsSinceEpoch}.mp4';
+      final path = '$chatId/$fileName';
+
+      final publicUrl = await _mediaService.uploadMedia(
+        file: file,
+        bucketName: 'chat_media',
+        path: path,
+        mimeType: 'video/mp4',
+      );
+
+      if (publicUrl != null) {
+        final sentMessage = await _chatRepository.sendMessage(
+          chatId: chatId,
+          content: '🎥 Video',
+          type: 'video',
+          mediaUrl: publicUrl,
+        );
+
+        if (!messages.any((m) => m.id == sentMessage.id)) {
+          messages.add(sentMessage);
+          _scrollToBottom();
+        }
+      }
+    } catch (e) {
+      Get.snackbar(
+        'Video Upload Error',
+        e.toString(),
+        snackPosition: SnackPosition.BOTTOM,
+        duration: const Duration(seconds: 4),
+      );
+    } finally {
+      isUploadingMedia.value = false;
+    }
+  }
+
   /// Send a Document/File Message (.pdf, .doc, .zip, etc.)
   Future<void> sendDocument() async {
     if (isLeftGroup.value) return;

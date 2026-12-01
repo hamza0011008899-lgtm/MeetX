@@ -220,6 +220,24 @@ class ProfileView extends StatelessWidget {
 
               // Settings Options List
               ListTile(
+                leading: Icon(
+                  isDark ? Icons.dark_mode_rounded : Icons.light_mode_rounded,
+                  color: AppColors.primary,
+                ),
+                title: const Text('Dark Mode'),
+                subtitle: Text(
+                  isDark ? 'Electric Violet Dark Theme' : 'Electric Purple Light Theme',
+                  style: const TextStyle(fontSize: 12),
+                ),
+                trailing: Switch(
+                  value: isDark,
+                  activeColor: AppColors.primary,
+                  onChanged: (value) {
+                    Get.changeThemeMode(value ? ThemeMode.dark : ThemeMode.light);
+                  },
+                ),
+              ),
+              ListTile(
                 leading: const Icon(Icons.lock_rounded, color: AppColors.primary),
                 title: const Text('Change Password'),
                 trailing: const Icon(Icons.arrow_forward_ios_rounded, size: 16),
