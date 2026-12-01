@@ -7,6 +7,7 @@ import '../../../services/auth_service.dart';
 import '../../../services/call_service.dart';
 import '../../../theme/app_colors.dart';
 import '../../../widgets/voice_note_player.dart';
+import '../../profile/views/user_profile_view.dart';
 import '../controllers/chat_controller.dart';
 
 class ChatView extends StatelessWidget {
@@ -242,59 +243,66 @@ class ChatView extends StatelessWidget {
     return Scaffold(
       appBar: AppBar(
         titleSpacing: 0,
-        title: Row(
-          children: [
-            CircleAvatar(
-              radius: 18,
-              backgroundColor: AppColors.primary.withAlpha(40),
-              backgroundImage: !controller.isGroup && controller.targetUser?.avatarUrl != null
-                  ? NetworkImage(controller.targetUser!.avatarUrl!)
-                  : null,
-              child: controller.isGroup
-                  ? const Icon(Icons.groups_rounded, color: AppColors.primary, size: 20)
-                  : (controller.targetUser?.avatarUrl == null
-                      ? Text(
-                          (controller.title.isNotEmpty ? controller.title[0] : 'C').toUpperCase(),
-                          style: const TextStyle(
-                            color: AppColors.primary,
-                            fontWeight: FontWeight.bold,
-                            fontSize: 14,
-                          ),
-                        )
-                      : null),
-            ),
-            const SizedBox(width: 10),
-            Expanded(
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Text(
-                    controller.title,
-                    style: const TextStyle(fontSize: 16, fontWeight: FontWeight.bold),
-                    overflow: TextOverflow.ellipsis,
-                  ),
-                  Obx(
-                    () => Text(
-                      controller.isPartnerTyping.value
-                          ? 'typing...'
-                          : (controller.isGroup
-                              ? 'Group Chat'
-                              : (controller.targetUser?.isOnline == true ? 'Online' : 'Offline')),
-                      style: TextStyle(
-                        fontSize: 11,
-                        fontStyle: controller.isPartnerTyping.value ? FontStyle.italic : FontStyle.normal,
-                        color: controller.isPartnerTyping.value
-                            ? AppColors.primary
-                            : (controller.targetUser?.isOnline == true
-                                ? AppColors.onlineGreen
-                                : (isDark ? AppColors.textSecondaryDark : AppColors.textSecondaryLight)),
+        title: GestureDetector(
+          onTap: () {
+            if (controller.targetUser != null) {
+              Get.to(() => UserProfileView(user: controller.targetUser!));
+            }
+          },
+          child: Row(
+            children: [
+              CircleAvatar(
+                radius: 18,
+                backgroundColor: AppColors.primary.withAlpha(40),
+                backgroundImage: !controller.isGroup && controller.targetUser?.avatarUrl != null
+                    ? NetworkImage(controller.targetUser!.avatarUrl!)
+                    : null,
+                child: controller.isGroup
+                    ? const Icon(Icons.groups_rounded, color: AppColors.primary, size: 20)
+                    : (controller.targetUser?.avatarUrl == null
+                        ? Text(
+                            (controller.title.isNotEmpty ? controller.title[0] : 'C').toUpperCase(),
+                            style: const TextStyle(
+                              color: AppColors.primary,
+                              fontWeight: FontWeight.bold,
+                              fontSize: 14,
+                            ),
+                          )
+                        : null),
+              ),
+              const SizedBox(width: 10),
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                      controller.title,
+                      style: const TextStyle(fontSize: 16, fontWeight: FontWeight.bold),
+                      overflow: TextOverflow.ellipsis,
+                    ),
+                    Obx(
+                      () => Text(
+                        controller.isPartnerTyping.value
+                            ? 'typing...'
+                            : (controller.isGroup
+                                ? 'Group Chat'
+                                : (controller.targetUser?.isOnline == true ? 'Online' : 'Offline')),
+                        style: TextStyle(
+                          fontSize: 11,
+                          fontStyle: controller.isPartnerTyping.value ? FontStyle.italic : FontStyle.normal,
+                          color: controller.isPartnerTyping.value
+                              ? AppColors.primary
+                              : (controller.targetUser?.isOnline == true
+                                  ? AppColors.onlineGreen
+                                  : (isDark ? AppColors.textSecondaryDark : AppColors.textSecondaryLight)),
+                        ),
                       ),
                     ),
-                  ),
-                ],
+                  ],
+                ),
               ),
-            ),
-          ],
+            ],
+          ),
         ),
         actions: [
           IconButton(

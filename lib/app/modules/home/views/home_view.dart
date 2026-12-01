@@ -66,7 +66,9 @@ class HomeView extends StatelessWidget {
               icon: const Icon(Icons.more_vert_rounded, size: 24, color: Colors.white),
               shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
               onSelected: (value) {
-                if (value == 'group') {
+                if (value == 'profile') {
+                  Get.toNamed(Routes.PROFILE);
+                } else if (value == 'group') {
                   Get.toNamed(Routes.GROUP_CREATE);
                 } else if (value == 'logout') {
                   Get.defaultDialog(
@@ -84,6 +86,16 @@ class HomeView extends StatelessWidget {
                 }
               },
               itemBuilder: (context) => [
+                const PopupMenuItem(
+                  value: 'profile',
+                  child: Row(
+                    children: [
+                      Icon(Icons.person_outline_rounded, size: 20, color: AppColors.primary),
+                      SizedBox(width: 12),
+                      Text('Profile & Settings', style: TextStyle(fontWeight: FontWeight.w600)),
+                    ],
+                  ),
+                ),
                 const PopupMenuItem(
                   value: 'group',
                   child: Row(

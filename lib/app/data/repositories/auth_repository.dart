@@ -61,9 +61,58 @@ class AuthRepository {
     );
   }
 
+  /// Change user password
+  Future<void> changePassword(String newPassword) async {
+    await _client.auth.updateUser(
+      UserAttributes(password: newPassword),
+    );
+  }
+
   /// Sign out the current user session
   Future<void> signOut() async {
     await _client.auth.signOut();
+  }
+
+  /// Delete user account
+  Future<void> deleteAccount() async {
+    final uid = currentUser?.id;
+    if (uid == null) return;
+
+    await _client.from('profiles').delete().eq('id', uid);
+    await signOut();
+  }
+
+  /// Check if username is available (not taken by another user)
+  Future<bool> isUsernameAvailable(String username) async {
+    final uid = currentUser?.id;
+    final q = username.trim().toLowerCase();
+    if (q.isEmpty) return false;
+
+    try {
+      final response = await _client
+          .from('profiles')
+          .select('id')
+          .eq('username', q);
+
+      final list = response as List;
+      if (list.isEmpty) return true;
+      if (uid != null && list.length == 1 && list.first['id'] == uid) return true;
+      return false;
+    } catch (e) {
+      debugPrint('DEBUG isUsernameAvailable error: $e');
+      return false;
+    }
+  }
+
+  /// Update username
+  Future<void> updateUsername(String newUsername) async {
+    final uid = currentUser?.id;
+    if (uid == null) return;
+
+    await _client.from('profiles').update({
+      'username': newUsername.trim().toLowerCase(),
+      'updated_at': DateTime.now().toIso8601String(),
+    }).eq('id', uid);
   }
 
   /// Fetch the full profile of the currently logged-in user from database
@@ -155,5 +204,73 @@ class AuthRepository {
     if (avatarUrl != null) updates['avatar_url'] = avatarUrl;
 
     await _client.from('profiles').update(updates).eq('id', user.id);
+  }
+
+  /// Check if target user is blocked by current user
+  Future<bool> isUserBlocked(String targetUserId) async {
+    final uid = currentUser?.id;
+    if (uid == null) return false;
+
+    try {
+      final response = await _client
+          .from('blocks')
+          .select('id')
+          .eq('blocker_id', uid)
+          .eq('blocked_id', targetUserId)
+          .maybeSingle();
+
+      return response != null;
+    } catch (_) {
+      return false;
+    }
+  }
+
+  /// Block a user
+  Future<void> blockUser(String targetUserId) async {
+    final uid = currentUser?.id;
+    if (uid == null) return;
+
+    await _client.from('blocks').upsert({
+      'blocker_id': uid,
+      'blocked_id': targetUserId,
+    });
+  }
+
+  /// Unblock a user
+  Future<void> unblockUser(String targetUserId) async {
+    final uid = currentUser?.id;
+    if (uid == null) return;
+
+    await _client
+        .from('blocks')
+        .delete()
+        .eq('blocker_id', uid)
+        .eq('blocked_id', targetUserId);
+  }
+
+  /// Get list of blocked users
+  Future<List<UserModel>> getBlockedUsers() async {
+    final uid = currentUser?.id;
+    if (uid == null) return [];
+
+    try {
+      final response = await _client
+          .from('blocks')
+          .select('blocked_id')
+          .eq('blocker_id', uid);
+
+      final List<UserModel> blockedList = [];
+      for (final row in response as List) {
+        final blockedId = row['blocked_id'] as String;
+        final profile = await getProfileById(blockedId);
+        if (profile != null) {
+          blockedList.add(profile);
+        }
+      }
+      return blockedList;
+    } catch (e) {
+      debugPrint('DEBUG getBlockedUsers error: $e');
+      return [];
+    }
   }
 }

@@ -6,6 +6,7 @@ import '../modules/chat/views/chat_view.dart';
 import '../modules/chat/views/group_create_view.dart';
 import '../modules/chat/views/user_search_view.dart';
 import '../modules/home/views/home_view.dart';
+import '../modules/profile/views/profile_view.dart';
 import '../modules/splash/views/splash_view.dart';
 
 part 'app_routes.dart';
@@ -47,6 +48,10 @@ class AppPages {
     GetPage(
       name: _Paths.CALL,
       page: () => const CallView(),
+    ),
+    GetPage(
+      name: _Paths.PROFILE,
+      page: () => const ProfileView(),
     ),
   ];
 }
