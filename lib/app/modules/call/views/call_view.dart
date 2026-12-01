@@ -62,12 +62,14 @@ class _CallViewState extends State<CallView> {
         }
 
         final isVideo = _callService.isVideoEnabled.value;
+        final isRemoteConnected = _callService.isRemoteStreamConnected.value;
+        final isLocalConnected = _callService.isLocalStreamConnected.value;
 
         return Stack(
           children: [
             // Remote Video or Voice Gradient Background
             Positioned.fill(
-              child: isVideo && _callService.remoteRenderer.srcObject != null
+              child: isVideo && isRemoteConnected && _callService.remoteRenderer.srcObject != null
                   ? RTCVideoView(
                       _callService.remoteRenderer,
                       objectFit: RTCVideoViewObjectFit.RTCVideoViewObjectFitCover,
@@ -140,7 +142,7 @@ class _CallViewState extends State<CallView> {
             ),
 
             // Local Camera PIP (Picture in Picture) Card for Video Calls
-            if (isVideo && _callService.localRenderer.srcObject != null)
+            if (isVideo && isLocalConnected && _callService.localRenderer.srcObject != null)
               Positioned(
                 top: 50,
                 right: 20,

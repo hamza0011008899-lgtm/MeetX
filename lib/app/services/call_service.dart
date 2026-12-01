@@ -22,6 +22,9 @@ class CallService extends GetxService {
   final RTCVideoRenderer localRenderer = RTCVideoRenderer();
   final RTCVideoRenderer remoteRenderer = RTCVideoRenderer();
 
+  final RxBool isLocalStreamConnected = false.obs;
+  final RxBool isRemoteStreamConnected = false.obs;
+
   final RxBool isMuted = false.obs;
   final RxBool isVideoEnabled = true.obs;
   final RxBool isFrontCamera = true.obs;
@@ -43,7 +46,8 @@ class CallService extends GetxService {
       {'urls': 'stun:stun3.l.google.com:19302'},
       {'urls': 'stun:stun4.l.google.com:19302'},
       {'urls': 'stun:stun.services.mozilla.com'},
-    ]
+    ],
+    'sdpSemantics': 'unified-plan',
   };
 
   @override
@@ -68,7 +72,10 @@ class CallService extends GetxService {
 
     if (_signalingChannel != null) return;
 
-    _signalingChannel = _client.channel('public:signaling');
+    _signalingChannel = _client.channel(
+      'public:signaling',
+      opts: const RealtimeChannelConfig(self: true),
+    );
 
     // 1. Incoming Call Invitation
     _signalingChannel?.onBroadcast(
@@ -236,18 +243,11 @@ class CallService extends GetxService {
   Future<void> _logCallInChat(CallModel call, {required bool isMissed}) async {
     try {
       final currentUid = _client.auth.currentUser?.id ?? _myUserId;
-      if (currentUid.isEmpty) {
-        debugPrint('DEBUG _logCallInChat skipped: currentUid is empty');
-        return;
-      }
+      if (currentUid.isEmpty) return;
 
       final targetUserId = call.callerId == currentUid ? call.receiverId : call.callerId;
-      if (targetUserId.isEmpty || targetUserId == currentUid) {
-        debugPrint('DEBUG _logCallInChat skipped: invalid targetUserId $targetUserId');
-        return;
-      }
+      if (targetUserId.isEmpty || targetUserId == currentUid) return;
 
-      debugPrint('DEBUG _logCallInChat starting for target: $targetUserId');
       final chatId = await _chatRepository.getOrCreateSingleChat(targetUserId);
 
       String content;
@@ -262,14 +262,13 @@ class CallService extends GetxService {
             : '📞 Voice call ($mins:$secs)';
       }
 
-      final msg = await _chatRepository.sendMessage(
+      await _chatRepository.sendMessage(
         chatId: chatId,
         content: content,
         type: 'call',
       );
-      debugPrint('DEBUG _logCallInChat SUCCESS msgId: ${msg.id}, content: $content');
-    } catch (e, stack) {
-      debugPrint('DEBUG _logCallInChat EXCEPTION: $e\n$stack');
+    } catch (e) {
+      debugPrint('DEBUG _logCallInChat error: $e');
     }
   }
 
@@ -326,12 +325,10 @@ class CallService extends GetxService {
     _ringingTimeoutTimer?.cancel();
     _ringingTimeoutTimer = Timer(const Duration(seconds: 30), () {
       if (currentCall.value != null && _callStartTime == null) {
-        debugPrint('DEBUG Ringing timeout - no answer after 30 seconds');
         Get.snackbar(
           'No Answer',
           'User did not answer the call.',
           snackPosition: SnackPosition.BOTTOM,
-          duration: const Duration(seconds: 3),
         );
         declineCall(call);
       }
@@ -415,6 +412,7 @@ class CallService extends GetxService {
 
       localStream = await getWebRtcUserMedia(mediaConstraints);
       localRenderer.srcObject = localStream;
+      isLocalStreamConnected.value = true;
 
       localStream?.getTracks().forEach((track) {
         peerConnection?.addTrack(track, localStream!);
@@ -425,6 +423,7 @@ class CallService extends GetxService {
         if (event.streams.isNotEmpty) {
           remoteStream = event.streams[0];
           remoteRenderer.srcObject = remoteStream;
+          isRemoteStreamConnected.value = true;
         }
       };
 
@@ -432,6 +431,7 @@ class CallService extends GetxService {
         debugPrint('DEBUG onAddStream received id: ${stream.id}');
         remoteStream = stream;
         remoteRenderer.srcObject = remoteStream;
+        isRemoteStreamConnected.value = true;
       };
     } catch (e) {
       debugPrint('DEBUG initializeMedia error: $e');
@@ -511,6 +511,8 @@ class CallService extends GetxService {
       peerConnection = null;
       localRenderer.srcObject = null;
       remoteRenderer.srcObject = null;
+      isLocalStreamConnected.value = false;
+      isRemoteStreamConnected.value = false;
       currentCall.value = null;
       _callStartTime = null;
       _pendingIceCandidates.clear();
