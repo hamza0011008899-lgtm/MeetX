@@ -36,10 +36,16 @@ class GroupDetailsController extends GetxController {
   @override
   void onInit() {
     super.onInit();
-    final args = Get.arguments as Map<String, dynamic>? ?? {};
+    Map<String, dynamic> args = {};
+    if (Get.arguments is Map<String, dynamic>) {
+      args = Get.arguments as Map<String, dynamic>;
+    } else if (Get.arguments is Map) {
+      args = Map<String, dynamic>.from(Get.arguments as Map);
+    }
+
     chatId = args['chatId'] as String? ?? '';
     chat = args['chat'] as ChatModel?;
-    groupName.value = chat?.name ?? args['groupName'] ?? 'Group Chat';
+    groupName.value = chat?.name ?? (args['groupName'] as String?) ?? 'Group Chat';
     groupAvatarUrl.value = chat?.avatarUrl ?? '';
 
     if (chatId.isNotEmpty) {

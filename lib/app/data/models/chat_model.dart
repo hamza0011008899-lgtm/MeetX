@@ -5,6 +5,7 @@ class ChatModel {
   final String id;
   final bool isGroup;
   final String? name;
+  final String? avatarUrl;
   final DateTime? createdAt;
   final DateTime? updatedAt;
   final List<UserModel> participants;
@@ -15,6 +16,7 @@ class ChatModel {
     required this.id,
     this.isGroup = false,
     this.name,
+    this.avatarUrl,
     this.createdAt,
     this.updatedAt,
     this.participants = const [],
@@ -43,12 +45,12 @@ class ChatModel {
     return 'Chat';
   }
 
-  /// Dynamic avatar URL: returns partner's avatar URL for 1-on-1 chats
+  /// Dynamic avatar URL: returns group avatar or partner's avatar URL
   String? getChatAvatar(String currentUserId) {
-    if (!isGroup) {
-      return getOtherUser(currentUserId)?.avatarUrl;
+    if (isGroup) {
+      return avatarUrl;
     }
-    return null;
+    return getOtherUser(currentUserId)?.avatarUrl;
   }
 
   /// Factory constructor to deserialize Supabase JSON map into ChatModel
@@ -63,6 +65,7 @@ class ChatModel {
       id: json['id'] as String,
       isGroup: json['is_group'] as bool? ?? false,
       name: json['name'] as String?,
+      avatarUrl: json['avatar_url'] as String?,
       createdAt: json['created_at'] != null
           ? DateTime.tryParse(json['created_at'] as String)
           : null,
@@ -81,6 +84,7 @@ class ChatModel {
       'id': id,
       'is_group': isGroup,
       'name': name,
+      'avatar_url': avatarUrl,
     };
   }
 
@@ -89,6 +93,7 @@ class ChatModel {
     String? id,
     bool? isGroup,
     String? name,
+    String? avatarUrl,
     DateTime? createdAt,
     DateTime? updatedAt,
     List<UserModel>? participants,
@@ -99,6 +104,7 @@ class ChatModel {
       id: id ?? this.id,
       isGroup: isGroup ?? this.isGroup,
       name: name ?? this.name,
+      avatarUrl: avatarUrl ?? this.avatarUrl,
       createdAt: createdAt ?? this.createdAt,
       updatedAt: updatedAt ?? this.updatedAt,
       participants: participants ?? this.participants,
