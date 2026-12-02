@@ -400,7 +400,7 @@ class ChatView extends StatelessWidget {
                   : const SizedBox.shrink(),
             ),
 
-            // Messages Conversation History
+            // Messages Conversation History (Reverse ListView for Instant Bottom Initialization)
             Expanded(
               child: Obx(() {
                 if (controller.isLoading.value) {
@@ -434,10 +434,11 @@ class ChatView extends StatelessWidget {
 
                 return ListView.builder(
                   controller: controller.scrollController,
+                  reverse: true,
                   padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
                   itemCount: controller.messages.length,
                   itemBuilder: (context, index) {
-                    final message = controller.messages[index];
+                    final message = controller.messages[controller.messages.length - 1 - index];
                     final isMe = message.senderId == controller.currentUserId;
                     final isImage = message.type == 'image' && message.mediaUrl != null;
                     final isVideoMsg = message.type == 'video' && message.mediaUrl != null;

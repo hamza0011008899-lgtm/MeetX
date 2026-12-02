@@ -228,7 +228,8 @@ class ChatController extends GetxController {
         activeUnreadBadgeMessageId.value = unreadList.first.id;
         final unreadIndex = messages.indexWhere((m) => m.id == unreadList.first.id);
         if (unreadIndex != -1) {
-          _scrollToIndex(unreadIndex);
+          final reverseIndex = messages.length - 1 - unreadIndex;
+          _scrollToIndex(reverseIndex);
         } else {
           _scrollToBottom();
         }
@@ -250,28 +251,27 @@ class ChatController extends GetxController {
     }
   }
 
-  void _scrollToIndex(int index) {
+  void _scrollToIndex(int reverseIndex) {
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (!scrollController.hasClients || messages.isEmpty) return;
+      final double targetOffset = reverseIndex * 70.0;
       final double maxOffset = scrollController.position.maxScrollExtent;
-      final double targetOffset = (index / messages.length) * maxOffset;
-      scrollController.jumpTo(targetOffset.clamp(0.0, maxOffset));
+      scrollController.animateTo(
+        targetOffset.clamp(0.0, maxOffset),
+        duration: const Duration(milliseconds: 300),
+        curve: Curves.easeInOut,
+      );
     });
   }
 
   void _scrollToBottom() {
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (!scrollController.hasClients) return;
-      scrollController.jumpTo(scrollController.position.maxScrollExtent);
-      Future.delayed(const Duration(milliseconds: 100), () {
-        if (scrollController.hasClients) {
-          scrollController.animateTo(
-            scrollController.position.maxScrollExtent,
-            duration: const Duration(milliseconds: 200),
-            curve: Curves.easeOut,
-          );
-        }
-      });
+      scrollController.animateTo(
+        0.0,
+        duration: const Duration(milliseconds: 200),
+        curve: Curves.easeOut,
+      );
     });
   }
 

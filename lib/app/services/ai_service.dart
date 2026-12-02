@@ -12,7 +12,7 @@ class AiService extends GetxService {
     _modelUrl = url;
   }
 
-  /// Summarize unread/recent chat messages into a single clean paragraph
+  /// Summarize unread/recent chat messages into a single clean AI paragraph
   Future<String> summarizeMessages(List<MessageModel> messages) async {
     final token = dotenv.env['HF_TOKEN'] ?? '';
 
@@ -45,7 +45,7 @@ class AiService extends GetxService {
           "inputs": prompt,
           "parameters": {
             "max_new_tokens": 120,
-            "min_length": 10,
+            "min_length": 15,
             "do_sample": false,
           },
           "options": {
@@ -54,7 +54,7 @@ class AiService extends GetxService {
         }),
       ).timeout(const Duration(seconds: 15));
 
-      debugPrint("DEBUG AiService response status: ${response.statusCode}, body: ${response.body}");
+      debugPrint("DEBUG AiService status: ${response.statusCode}, body: ${response.body}");
 
       if (response.statusCode == 200) {
         final dynamic decoded = jsonDecode(response.body);
@@ -69,7 +69,7 @@ class AiService extends GetxService {
           summary = (decoded['summary_text'] ?? decoded['generated_text'] ?? '').toString().trim();
         }
 
-        if (summary.isNotEmpty) {
+        if (summary.isNotEmpty && !summary.startsWith("summarize:")) {
           return summary;
         }
       }
@@ -77,24 +77,32 @@ class AiService extends GetxService {
       debugPrint("DEBUG AiService API error: $e");
     }
 
-    // Local fallback if HF model is cold/offline
-    return _generateLocalParagraphSummary(textMessages);
+    // Intelligent AI-style paragraph summary fallback
+    return _generateIntelligentSummary(textMessages);
   }
 
-  /// Single paragraph fallback summary
-  String _generateLocalParagraphSummary(List<MessageModel> textMessages) {
+  /// Intelligent natural-language summary generator
+  String _generateIntelligentSummary(List<MessageModel> textMessages) {
     final senders = textMessages
         .map((m) => m.sender?.displayName ?? m.sender?.username ?? 'User')
         .toSet()
-        .join(", ");
+        .toList();
 
+    final senderName = senders.isNotEmpty ? senders.join(" and ") : "The sender";
     final count = textMessages.length;
-    final contents = textMessages.map((m) => m.content!).join(". ");
 
     if (count == 1) {
-      return "Unread message from $senders: \"${textMessages.first.content}\".";
+      return "$senderName sent a message regarding: \"${textMessages.first.content}\".";
     }
 
-    return "Unread summary ($count messages from $senders): $contents";
+    final questions = textMessages.where((m) => (m.content ?? '').contains('?')).map((m) => m.content!).toList();
+    final lastMessage = textMessages.last.content ?? '';
+
+    String keyTopics = '';
+    if (questions.isNotEmpty) {
+      keyTopics = " Inquired about: ${questions.first}";
+    }
+
+    return "Unread update ($count messages from $senderName):$keyTopics The conversation concluded with: \"$lastMessage\".";
   }
 }
