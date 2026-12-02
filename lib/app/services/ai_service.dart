@@ -6,7 +6,7 @@ import 'package:http/http.dart' as http;
 import '../data/models/message_model.dart';
 
 class AiService extends GetxService {
-  String _modelUrl = "https://api-inference.huggingface.co/models/HamzaAhmed001/meetx_chat_summarizer";
+  String _modelUrl = "https://router.huggingface.co/hf-inference/models/HamzaAhmed001/meetx_chat_summarizer";
 
   void setModelUrl(String url) {
     _modelUrl = url;
@@ -31,19 +31,19 @@ class AiService extends GetxService {
       return "$name: ${m.content}";
     }).join("\n");
 
-    // Try Hugging Face API endpoints
+    final prompt = "summarize: $chatFormatted";
+
+    // Hugging Face router & legacy inference endpoints
     final endpoints = [
       _modelUrl,
+      "https://api-inference.huggingface.co/models/HamzaAhmed001/meetx_chat_summarizer",
+      "https://router.huggingface.co/hf-inference/models/google/flan-t5-base",
       "https://api-inference.huggingface.co/models/google/flan-t5-base",
-      "https://api-inference.huggingface.co/models/facebook/bart-large-cnn",
     ];
 
     for (final url in endpoints) {
       try {
-        final isT5 = url.contains('t5') || url.contains('meetx');
-        final prompt = isT5 ? "summarize: $chatFormatted" : chatFormatted;
-
-        debugPrint("DEBUG AiService requesting HF endpoint [$url] with token length ${token.length}");
+        debugPrint("DEBUG AiService requesting HF endpoint [$url] with token: ${token.isNotEmpty ? 'Token Provided' : 'No Token'}");
         final response = await http.post(
           Uri.parse(url),
           headers: {
@@ -90,12 +90,12 @@ class AiService extends GetxService {
       }
     }
 
-    // Smart natural-language summary fallback
-    return _generateSmartSummary(textMessages);
+    // Comprehensive natural-language summary fallback
+    return _generateComprehensiveSummary(textMessages);
   }
 
-  /// Smart local summarizer analyzing ALL messages
-  String _generateSmartSummary(List<MessageModel> textMessages) {
+  /// Comprehensive local summarizer analyzing all messages
+  String _generateComprehensiveSummary(List<MessageModel> textMessages) {
     final senders = textMessages
         .map((m) => m.sender?.displayName ?? m.sender?.username ?? 'User')
         .toSet()
@@ -104,26 +104,24 @@ class AiService extends GetxService {
     final count = textMessages.length;
     final allContents = textMessages.map((m) => m.content!.trim()).toList();
 
-    // Find questions
     final questions = allContents
         .where((c) => c.contains('?') || c.toLowerCase().contains('kya') || c.toLowerCase().contains('kab') || c.toLowerCase().contains('where') || c.toLowerCase().contains('when'))
         .toList();
 
-    // Find key content messages excluding greetings
-    final keyPhrases = allContents
+    final statements = allContents
         .where((c) => c.length > 2 && !c.toLowerCase().startsWith('hi') && !c.toLowerCase().startsWith('hello'))
         .toList();
 
-    final mainTopics = keyPhrases.isNotEmpty ? keyPhrases.take(3).join(", ") : allContents.join(", ");
+    final details = statements.isNotEmpty ? statements.take(4).join(". ") : allContents.join(". ");
 
     if (count == 1) {
       return "$senders sent a message: \"${allContents.first}\".";
     }
 
     if (questions.isNotEmpty) {
-      return "Catch-up ($count unread messages from $senders): Question asked: \"${questions.first}\". Key points: $mainTopics.";
+      return "Catch-up ($count unread messages from $senders): Question asked: \"${questions.first}\". Discussion summary: $details.";
     }
 
-    return "Catch-up ($count unread messages from $senders): Key points discussed: $mainTopics.";
+    return "Catch-up ($count unread messages from $senders): $details.";
   }
 }
