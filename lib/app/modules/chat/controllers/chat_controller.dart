@@ -168,49 +168,21 @@ class ChatController extends GetxController {
             mainAxisSize: MainAxisSize.min,
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              Row(
-                children: [
-                  Container(
-                    padding: const EdgeInsets.all(8),
-                    decoration: BoxDecoration(
-                      color: AppColors.primary.withAlpha(30),
-                      shape: BoxShape.circle,
-                    ),
-                    child: const Icon(Icons.auto_awesome_rounded, color: AppColors.primary, size: 24),
-                  ),
-                  const SizedBox(width: 12),
-                  const Expanded(
-                    child: Text(
-                      'AI Catch-Up Summary ✨',
-                      style: TextStyle(fontSize: 17, fontWeight: FontWeight.bold),
-                    ),
-                  ),
-                ],
+              const Text(
+                'AI Summary',
+                style: TextStyle(fontSize: 18, fontWeight: FontWeight.bold),
               ),
-              const SizedBox(height: 16),
-              Container(
-                width: double.infinity,
-                padding: const EdgeInsets.all(14),
-                decoration: BoxDecoration(
-                  color: isDark ? AppColors.darkBackground : AppColors.lightBackground,
-                  borderRadius: BorderRadius.circular(14),
-                ),
-                child: Text(
-                  summary,
-                  style: const TextStyle(fontSize: 14, height: 1.4),
-                ),
+              const SizedBox(height: 14),
+              Text(
+                summary,
+                style: const TextStyle(fontSize: 14.5, height: 1.45),
               ),
               const SizedBox(height: 20),
               Align(
                 alignment: Alignment.centerRight,
-                child: ElevatedButton(
+                child: TextButton(
                   onPressed: () => Get.back(),
-                  style: ElevatedButton.styleFrom(
-                    backgroundColor: AppColors.primary,
-                    foregroundColor: Colors.white,
-                    shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
-                  ),
-                  child: const Text('Got it!'),
+                  child: const Text('Close', style: TextStyle(fontWeight: FontWeight.bold, fontSize: 15)),
                 ),
               ),
             ],
@@ -240,7 +212,7 @@ class ChatController extends GetxController {
 
       messages.assignAll(filteredHistory);
 
-      // Detect first unread message before marking read
+      // Detect first unread message BEFORE marking read
       final unreadIndex = messages.indexWhere((m) => m.senderId != currentUserId && !m.isRead);
       if (unreadIndex != -1) {
         firstUnreadMessageId.value = messages[unreadIndex].id;
@@ -250,8 +222,13 @@ class ChatController extends GetxController {
 
       _scrollToFirstUnreadOrBottom(unreadIndex);
 
-      // Mark messages as read in database (so badge disappears next time chat is opened)
+      // Mark messages as read in database
       await _chatRepository.markMessagesAsRead(chatId);
+
+      // Clear firstUnreadMessageId after delay so re-entry opens at bottom without badge
+      Future.delayed(const Duration(seconds: 1), () {
+        firstUnreadMessageId.value = '';
+      });
     } catch (e) {
       Get.snackbar(
         'Error',
@@ -631,6 +608,7 @@ class ChatController extends GetxController {
 
   @override
   void onClose() {
+    firstUnreadMessageId.value = '';
     _recordTimer?.cancel();
     _typingTimer?.cancel();
     _broadcastDebounce?.cancel();
