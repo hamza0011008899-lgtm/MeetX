@@ -12,7 +12,7 @@ class AiService extends GetxService {
     _modelUrl = url;
   }
 
-  /// Summarize unread/recent chat messages into a clean 1-sentence AI summary
+  /// Summarize unread/recent chat messages into a clean AI summary
   Future<String> summarizeMessages(List<MessageModel> messages) async {
     final token = dotenv.env['HF_TOKEN'] ?? '';
 
@@ -31,19 +31,19 @@ class AiService extends GetxService {
       return "$name: ${m.content}";
     }).join("\n");
 
-    // Instruction prompt for Instruct / T5 / BART models
-    final prompt = "Briefly summarize what was discussed in this chat in 1 short sentence:\n\n$chatFormatted\n\nSummary:";
-
+    // Try Hugging Face API endpoints
     final endpoints = [
       _modelUrl,
-      "https://api-inference.huggingface.co/models/google/flan-t5-large",
       "https://api-inference.huggingface.co/models/google/flan-t5-base",
       "https://api-inference.huggingface.co/models/facebook/bart-large-cnn",
     ];
 
     for (final url in endpoints) {
       try {
-        debugPrint("DEBUG AiService requesting summary from $url");
+        final isT5 = url.contains('t5') || url.contains('meetx');
+        final prompt = isT5 ? "summarize: $chatFormatted" : chatFormatted;
+
+        debugPrint("DEBUG AiService requesting HF endpoint [$url] with token length ${token.length}");
         final response = await http.post(
           Uri.parse(url),
           headers: {
@@ -53,14 +53,14 @@ class AiService extends GetxService {
           body: jsonEncode({
             "inputs": prompt,
             "parameters": {
-              "max_new_tokens": 80,
-              "temperature": 0.3,
+              "max_new_tokens": 100,
+              "do_sample": false,
             },
             "options": {
               "wait_for_model": true,
             }
           }),
-        ).timeout(const Duration(seconds: 10));
+        ).timeout(const Duration(seconds: 8));
 
         debugPrint("DEBUG AiService response [$url] status: ${response.statusCode}, body: ${response.body}");
 
@@ -77,11 +77,11 @@ class AiService extends GetxService {
             summary = (decoded['summary_text'] ?? decoded['generated_text'] ?? '').toString().trim();
           }
 
-          if (summary.contains("Summary:")) {
-            summary = summary.split("Summary:").last.trim();
+          if (summary.startsWith("summarize:")) {
+            summary = summary.replaceFirst("summarize:", "").trim();
           }
 
-          if (summary.isNotEmpty && summary != prompt && summary.length < 300) {
+          if (summary.isNotEmpty && summary.length < 400 && summary != prompt) {
             return summary;
           }
         }
@@ -90,25 +90,40 @@ class AiService extends GetxService {
       }
     }
 
-    // Local summary generator fallback
-    return _generateIntelligentSummary(textMessages);
+    // Smart natural-language summary fallback
+    return _generateSmartSummary(textMessages);
   }
 
-  /// Natural language summary generator fallback
-  String _generateIntelligentSummary(List<MessageModel> textMessages) {
+  /// Smart local summarizer analyzing ALL messages
+  String _generateSmartSummary(List<MessageModel> textMessages) {
     final senders = textMessages
         .map((m) => m.sender?.displayName ?? m.sender?.username ?? 'User')
         .toSet()
         .join(" & ");
 
     final count = textMessages.length;
-    final firstMsg = textMessages.first.content ?? '';
-    final lastMsg = textMessages.last.content ?? '';
+    final allContents = textMessages.map((m) => m.content!.trim()).toList();
+
+    // Find questions
+    final questions = allContents
+        .where((c) => c.contains('?') || c.toLowerCase().contains('kya') || c.toLowerCase().contains('kab') || c.toLowerCase().contains('where') || c.toLowerCase().contains('when'))
+        .toList();
+
+    // Find key content messages excluding greetings
+    final keyPhrases = allContents
+        .where((c) => c.length > 2 && !c.toLowerCase().startsWith('hi') && !c.toLowerCase().startsWith('hello'))
+        .toList();
+
+    final mainTopics = keyPhrases.isNotEmpty ? keyPhrases.take(3).join(", ") : allContents.join(", ");
 
     if (count == 1) {
-      return "$senders sent a message: \"$firstMsg\".";
+      return "$senders sent a message: \"${allContents.first}\".";
     }
 
-    return "Catch-up overview ($count unread messages from $senders): Discussion started with \"$firstMsg\" and ended with \"$lastMsg\".";
+    if (questions.isNotEmpty) {
+      return "Catch-up ($count unread messages from $senders): Question asked: \"${questions.first}\". Key points: $mainTopics.";
+    }
+
+    return "Catch-up ($count unread messages from $senders): Key points discussed: $mainTopics.";
   }
 }
