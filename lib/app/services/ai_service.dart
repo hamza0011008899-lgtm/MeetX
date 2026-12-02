@@ -6,15 +6,9 @@ import 'package:http/http.dart' as http;
 import '../data/models/message_model.dart';
 
 class AiService extends GetxService {
-  String _modelUrl = "https://router.huggingface.co/hf-inference/models/HamzaAhmed001/meetx_chat_summarizer";
-
-  void setModelUrl(String url) {
-    _modelUrl = url;
-  }
-
-  /// Summarize unread/recent chat messages into a clean single-paragraph summary
+  /// Summarize unread/recent chat messages into a clean 1-sentence or 1-paragraph AI summary
   Future<String> summarizeMessages(List<MessageModel> messages) async {
-    final token = dotenv.env['HF_TOKEN'] ?? '';
+    final geminiKey = dotenv.env['GEMINI_API_KEY'] ?? '';
 
     // Filter out non-text/system messages
     final textMessages = messages
@@ -31,54 +25,56 @@ class AiService extends GetxService {
       return "$name: ${m.content}";
     }).join("\n");
 
-    final prompt = "summarize: $chatFormatted";
+    final prompt = "Summarize the following unread chat conversation in 1 concise, clear paragraph for a messaging app catch-up badge:\n\n$chatFormatted";
 
-    // Attempt Hugging Face API call if available
-    try {
-      final response = await http.post(
-        Uri.parse(_modelUrl),
-        headers: {
-          "Content-Type": "application/json",
-          if (token.isNotEmpty) "Authorization": "Bearer $token",
-        },
-        body: jsonEncode({
-          "inputs": prompt,
-          "parameters": {
-            "max_new_tokens": 100,
-            "do_sample": false,
-          },
-          "options": {
-            "wait_for_model": true,
+    if (geminiKey.isNotEmpty) {
+      final models = [
+        'gemini-3.5-flash-lite',
+        'gemini-2.5-flash-lite',
+        'gemini-1.5-flash-latest',
+      ];
+
+      for (final model in models) {
+        try {
+          final url = 'https://generativelanguage.googleapis.com/v1beta/models/$model:generateContent?key=$geminiKey';
+          debugPrint("DEBUG AiService calling Google Gemini API [$model]");
+
+          final response = await http.post(
+            Uri.parse(url),
+            headers: {'Content-Type': 'application/json'},
+            body: jsonEncode({
+              'contents': [
+                {
+                  'parts': [
+                    {'text': prompt}
+                  ]
+                }
+              ]
+            }),
+          ).timeout(const Duration(seconds: 8));
+
+          if (response.statusCode == 200) {
+            final decoded = jsonDecode(response.body);
+            final candidates = decoded['candidates'] as List?;
+            if (candidates != null && candidates.isNotEmpty) {
+              final parts = candidates[0]['content']['parts'] as List?;
+              if (parts != null && parts.isNotEmpty) {
+                final summary = (parts[0]['text'] as String? ?? '').trim();
+                if (summary.isNotEmpty) {
+                  return summary;
+                }
+              }
+            }
+          } else {
+            debugPrint("DEBUG Gemini error [$model]: ${response.statusCode} -> ${response.body}");
           }
-        }),
-      ).timeout(const Duration(seconds: 6));
-
-      if (response.statusCode == 200) {
-        final dynamic decoded = jsonDecode(response.body);
-        String summary = '';
-
-        if (decoded is List && decoded.isNotEmpty) {
-          final first = decoded[0];
-          if (first is Map) {
-            summary = (first['summary_text'] ?? first['generated_text'] ?? '').toString().trim();
-          }
-        } else if (decoded is Map) {
-          summary = (decoded['summary_text'] ?? decoded['generated_text'] ?? '').toString().trim();
-        }
-
-        if (summary.startsWith("summarize:")) {
-          summary = summary.replaceFirst("summarize:", "").trim();
-        }
-
-        if (summary.isNotEmpty && summary.length < 400 && summary != prompt) {
-          return summary;
+        } catch (e) {
+          debugPrint("DEBUG Gemini API exception [$model]: $e");
         }
       }
-    } catch (e) {
-      debugPrint("DEBUG AiService network/HF error: $e");
     }
 
-    // Smart natural language summarization engine
+    // Fallback natural language summarizer engine
     return _generateSmartAiSummary(textMessages);
   }
 
@@ -96,7 +92,6 @@ class AiService extends GetxService {
       return "Catch-up overview: $senders sent a message saying \"${contents.first}\".";
     }
 
-    // Extract questions asked in the chat
     final questions = contents
         .where((c) =>
             c.contains('?') ||
@@ -107,7 +102,6 @@ class AiService extends GetxService {
             c.toLowerCase().contains('how'))
         .toList();
 
-    // Extract key statements/answers (excluding simple greetings)
     final statements = contents
         .where((c) =>
             c.length > 2 &&
@@ -121,7 +115,7 @@ class AiService extends GetxService {
 
     if (questions.isNotEmpty) {
       final qText = questions.first;
-      return "Catch-up ($count unread messages from $senders): Question asked: \"$qText\". Key updates: $keyPoints.";
+      return "Catch-up ($count unread messages from $senders): Inquired about \"$qText\". Key updates: $keyPoints.";
     }
 
     return "Catch-up ($count unread messages from $senders): Key updates: $keyPoints.";
