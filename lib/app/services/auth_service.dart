@@ -6,6 +6,7 @@ import '../data/models/user_model.dart';
 import '../data/repositories/auth_repository.dart';
 import '../routes/app_pages.dart';
 import 'call_service.dart';
+import 'notification_service.dart';
 
 class AuthService extends GetxService with WidgetsBindingObserver {
   final AuthRepository _authRepository = AuthRepository();
@@ -61,6 +62,7 @@ class AuthService extends GetxService with WidgetsBindingObserver {
       currentUser.value = profile;
       if (profile != null) {
         Get.find<CallService>().listenForIncomingCalls(profile.id);
+        Get.find<NotificationService>().listenForNotifications(profile.id);
       }
     } else {
       currentUser.value = null;
@@ -77,6 +79,7 @@ class AuthService extends GetxService with WidgetsBindingObserver {
         currentUser.value = profile;
         if (profile != null) {
           Get.find<CallService>().listenForIncomingCalls(profile.id);
+          Get.find<NotificationService>().listenForNotifications(profile.id);
         }
         updateOnlineStatus(true);
         if (Get.currentRoute != Routes.HOME) {

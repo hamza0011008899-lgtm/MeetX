@@ -5,6 +5,7 @@ import 'app/services/ai_service.dart';
 import 'app/services/auth_service.dart';
 import 'app/services/call_service.dart';
 import 'app/services/media_service.dart';
+import 'app/services/notification_service.dart';
 import 'app/services/supabase_service.dart';
 import 'app/theme/app_theme.dart';
 
@@ -13,6 +14,7 @@ void main() async {
 
   // Initialize global services in order
   await Get.putAsync(() => SupabaseService().init());
+  Get.put(NotificationService());
   Get.put(CallService());
   Get.put(MediaService());
   Get.put(AiService());
