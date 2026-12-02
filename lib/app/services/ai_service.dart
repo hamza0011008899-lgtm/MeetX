@@ -12,7 +12,7 @@ class AiService extends GetxService {
     _modelUrl = url;
   }
 
-  /// Summarize unread/recent chat messages using Hugging Face AI models
+  /// Summarize unread/recent chat messages into a clean 1-sentence AI summary
   Future<String> summarizeMessages(List<MessageModel> messages) async {
     final token = dotenv.env['HF_TOKEN'] ?? '';
 
@@ -25,16 +25,18 @@ class AiService extends GetxService {
       return "No unread text messages to summarize.";
     }
 
-    // Format chat prompt
+    // Format chat dialogue
     final chatFormatted = textMessages.map((m) {
       final name = m.sender?.displayName ?? m.sender?.username ?? 'User';
       return "$name: ${m.content}";
     }).join("\n");
 
-    final prompt = "summarize: $chatFormatted";
+    // Instruction prompt for Instruct / T5 / BART models
+    final prompt = "Briefly summarize what was discussed in this chat in 1 short sentence:\n\n$chatFormatted\n\nSummary:";
 
     final endpoints = [
       _modelUrl,
+      "https://api-inference.huggingface.co/models/google/flan-t5-large",
       "https://api-inference.huggingface.co/models/google/flan-t5-base",
       "https://api-inference.huggingface.co/models/facebook/bart-large-cnn",
     ];
@@ -51,9 +53,8 @@ class AiService extends GetxService {
           body: jsonEncode({
             "inputs": prompt,
             "parameters": {
-              "max_new_tokens": 120,
-              "min_length": 10,
-              "do_sample": false,
+              "max_new_tokens": 80,
+              "temperature": 0.3,
             },
             "options": {
               "wait_for_model": true,
@@ -76,7 +77,11 @@ class AiService extends GetxService {
             summary = (decoded['summary_text'] ?? decoded['generated_text'] ?? '').toString().trim();
           }
 
-          if (summary.isNotEmpty && !summary.toLowerCase().startsWith("summarize:")) {
+          if (summary.contains("Summary:")) {
+            summary = summary.split("Summary:").last.trim();
+          }
+
+          if (summary.isNotEmpty && summary != prompt && summary.length < 300) {
             return summary;
           }
         }
@@ -85,7 +90,7 @@ class AiService extends GetxService {
       }
     }
 
-    // Local summary generator if network is offline
+    // Local summary generator fallback
     return _generateIntelligentSummary(textMessages);
   }
 
@@ -97,11 +102,13 @@ class AiService extends GetxService {
         .join(" & ");
 
     final count = textMessages.length;
-    final snippetList = textMessages.map((m) {
-      final name = m.sender?.displayName ?? m.sender?.username ?? 'User';
-      return "$name mentioned \"${m.content}\"";
-    }).join("; ");
+    final firstMsg = textMessages.first.content ?? '';
+    final lastMsg = textMessages.last.content ?? '';
 
-    return "Catch-up overview ($count unread messages from $senders): $snippetList.";
+    if (count == 1) {
+      return "$senders sent a message: \"$firstMsg\".";
+    }
+
+    return "Catch-up overview ($count unread messages from $senders): Discussion started with \"$firstMsg\" and ended with \"$lastMsg\".";
   }
 }
