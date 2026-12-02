@@ -1,4 +1,6 @@
 import 'dart:convert';
+import 'package:firebase_core/firebase_core.dart';
+import 'package:firebase_messaging/firebase_messaging.dart';
 import 'package:flutter/foundation.dart';
 import 'package:flutter_local_notifications/flutter_local_notifications.dart';
 import 'package:get/get.dart';
@@ -13,6 +15,12 @@ import '../routes/app_pages.dart';
 import 'auth_service.dart';
 import 'call_service.dart';
 import 'supabase_service.dart';
+
+@pragma('vm:entry-point')
+Future<void> firebaseMessagingBackgroundHandler(RemoteMessage message) async {
+  await Firebase.initializeApp();
+  debugPrint("DEBUG FCM Background/Terminated Message received: ${message.messageId}");
+}
 
 class NotificationService extends GetxService {
   final FlutterLocalNotificationsPlugin _notificationsPlugin = FlutterLocalNotificationsPlugin();
@@ -31,20 +39,112 @@ class NotificationService extends GetxService {
   @override
   void onInit() {
     super.onInit();
-    _initLocalNotifications();
+    _initFirebaseAndLocalNotifications();
   }
 
-  /// Initialize Local Notifications & Action Handlers
-  Future<void> _initLocalNotifications() async {
-    const androidSettings = AndroidInitializationSettings('@mipmap/ic_launcher');
-    const initSettings = InitializationSettings(android: androidSettings);
+  /// Initialize Firebase Core & Local Notifications
+  Future<void> _initFirebaseAndLocalNotifications() async {
+    try {
+      await Firebase.initializeApp();
+      FirebaseMessaging.onBackgroundMessage(firebaseMessagingBackgroundHandler);
 
-    await _notificationsPlugin.initialize(
-      initSettings,
-      onDidReceiveNotificationResponse: _handleNotificationResponse,
-    );
+      const androidSettings = AndroidInitializationSettings('@mipmap/ic_launcher');
+      const initSettings = InitializationSettings(android: androidSettings);
 
-    _createNotificationChannels();
+      await _notificationsPlugin.initialize(
+        initSettings,
+        onDidReceiveNotificationResponse: _handleNotificationResponse,
+      );
+
+      _createNotificationChannels();
+      _setupFcmForegroundAndTapListeners();
+    } catch (e) {
+      debugPrint('DEBUG _initFirebaseAndLocalNotifications error: $e');
+    }
+  }
+
+  /// Save FCM Token to Supabase User Profile
+  Future<void> saveFcmTokenToProfile(String currentUserId) async {
+    if (currentUserId.isEmpty) return;
+    try {
+      final token = await FirebaseMessaging.instance.getToken();
+      if (token != null && token.isNotEmpty) {
+        debugPrint('DEBUG Saving FCM Token for user $currentUserId: $token');
+        await _client.from('profiles').update({'fcm_token': token}).eq('id', currentUserId);
+      }
+
+      FirebaseMessaging.instance.onTokenRefresh.listen((newToken) async {
+        await _client.from('profiles').update({'fcm_token': newToken}).eq('id', currentUserId);
+      });
+    } catch (e) {
+      debugPrint('DEBUG saveFcmTokenToProfile error: $e');
+    }
+  }
+
+  /// Setup FCM Foreground & Notification Click Listeners
+  void _setupFcmForegroundAndTapListeners() {
+    // 1. Foreground FCM Message
+    FirebaseMessaging.onMessage.listen((RemoteMessage message) {
+      final data = message.data;
+      final chatId = data['chatId'] as String?;
+
+      // Active Chat Screen Suppression Scenario:
+      if (Get.currentRoute == Routes.CHAT && chatId != null) {
+        if (Get.isRegistered<ChatController>()) {
+          final chatController = Get.find<ChatController>();
+          if (chatController.chatId == chatId) {
+            debugPrint('DEBUG Notification suppressed (FCM foreground): User actively viewing $chatId');
+            return;
+          }
+        }
+      }
+
+      final title = message.notification?.title ?? data['title'] ?? 'New Message';
+      final body = message.notification?.body ?? data['body'] ?? '';
+
+      _showChatNotification(
+        notificationId: (chatId ?? DateTime.now().millisecondsSinceEpoch.toString()).hashCode.abs(),
+        title: title,
+        body: body,
+        payload: jsonEncode(data),
+      );
+    });
+
+    // 2. FCM Message Opened App (Tapped Notification when App was in Background)
+    FirebaseMessaging.onMessageOpenedApp.listen((RemoteMessage message) {
+      _handleFcmDataPayload(message.data);
+    });
+
+    // 3. Initial Message (App Opened from Terminated State via Notification Tap)
+    FirebaseMessaging.instance.getInitialMessage().then((RemoteMessage? message) {
+      if (message != null) {
+        _handleFcmDataPayload(message.data);
+      }
+    });
+  }
+
+  void _handleFcmDataPayload(Map<String, dynamic> data) {
+    final type = data['type'] as String?;
+    if (type == 'message') {
+      final chatId = data['chatId'] as String?;
+      if (chatId != null && chatId.isNotEmpty) {
+        openChatById(chatId);
+      }
+    } else if (type == 'call') {
+      final callData = data['call'];
+      if (callData != null) {
+        Map<String, dynamic> callMap;
+        if (callData is String) {
+          callMap = jsonDecode(callData);
+        } else {
+          callMap = Map<String, dynamic>.from(callData);
+        }
+        final call = CallModel.fromJson(callMap);
+        if (Get.currentRoute != Routes.INCOMING_CALL) {
+          Get.toNamed(Routes.INCOMING_CALL, arguments: {'call': call});
+        }
+      }
+    }
   }
 
   /// Create Android Notification Channels
@@ -81,6 +181,8 @@ class NotificationService extends GetxService {
   void listenForNotifications(String currentUserId) {
     if (currentUserId.isEmpty) return;
 
+    saveFcmTokenToProfile(currentUserId);
+
     _globalMessageChannel?.unsubscribe();
     _callNotificationChannel?.unsubscribe();
 
@@ -103,7 +205,6 @@ class NotificationService extends GetxService {
         if (isBlocked) return;
 
         // Check Active Chat Screen Suppression Scenario:
-        // If user is currently in ChatView for this exact chatId, DO NOT show notification!
         if (Get.currentRoute == Routes.CHAT) {
           if (Get.isRegistered<ChatController>()) {
             final chatController = Get.find<ChatController>();
@@ -270,9 +371,15 @@ class NotificationService extends GetxService {
           openChatById(chatId);
         }
       } else if (type == 'call') {
-        final callData = payload['call'] as Map<String, dynamic>?;
+        final callData = payload['call'];
         if (callData != null) {
-          final call = CallModel.fromJson(callData);
+          Map<String, dynamic> callMap;
+          if (callData is String) {
+            callMap = jsonDecode(callData);
+          } else {
+            callMap = Map<String, dynamic>.from(callData);
+          }
+          final call = CallModel.fromJson(callMap);
           final actionId = response.actionId;
 
           if (actionId == 'ACCEPT_CALL') {
@@ -283,7 +390,6 @@ class NotificationService extends GetxService {
             final callService = Get.find<CallService>();
             callService.declineCall(call);
           } else {
-            // Tapped body of call notification
             if (Get.currentRoute != Routes.INCOMING_CALL) {
               Get.toNamed(Routes.INCOMING_CALL);
             }
