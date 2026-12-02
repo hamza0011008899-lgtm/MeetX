@@ -349,7 +349,7 @@ class ChatRepository {
             .limit(10);
 
         MessageModel? latestMessage;
-        if (latestMessagesResponse is List && latestMessagesResponse.isNotEmpty) {
+        if (latestMessagesResponse.isNotEmpty) {
           final nonBlockedMsgs = (latestMessagesResponse as List)
               .where((json) => !blockedIds.contains(json['sender_id']))
               .toList();
@@ -428,7 +428,7 @@ class ChatRepository {
         .eq('user_id', uid);
   }
 
-  /// Fetch recent call logs for Calls tab
+  /// Fetch recent call logs for Calls tab (with proper contact profile per user view)
   Future<List<MessageModel>> getCallHistory() async {
     final uid = currentUserId;
     if (uid == null) return [];
@@ -457,10 +457,27 @@ class ChatRepository {
       for (final json in response as List) {
         final senderId = json['sender_id'] as String;
         final senderProfile = await getProfileById(senderId);
+
+        // Fetch other participant in this chat for context
+        final chatId = json['chat_id'] as String;
+        final participants = await _client
+            .from('chat_participants')
+            .select('user_id')
+            .eq('chat_id', chatId);
+
+        UserModel? otherProfile;
+        for (final p in participants as List) {
+          final pId = p['user_id'] as String;
+          if (pId != uid) {
+            otherProfile = await getProfileById(pId);
+            break;
+          }
+        }
+
         calls.add(
           MessageModel.fromJson({
             ...json,
-            'profiles': senderProfile?.toJson(),
+            'profiles': (senderId == uid ? otherProfile : senderProfile)?.toJson(),
           }),
         );
       }
@@ -481,11 +498,28 @@ class ChatRepository {
     final uid = currentUserId;
     if (uid == null) throw Exception('User not authenticated');
 
+    return sendMessageFromUser(
+      chatId: chatId,
+      senderId: uid,
+      content: content,
+      type: type,
+      mediaUrl: mediaUrl,
+    );
+  }
+
+  /// Send a message on behalf of a specific user (for calls, sender_id is always call.callerId)
+  Future<MessageModel> sendMessageFromUser({
+    required String chatId,
+    required String senderId,
+    required String content,
+    String type = 'text',
+    String? mediaUrl,
+  }) async {
     final messageResponse = await _client
         .from('messages')
         .insert({
           'chat_id': chatId,
-          'sender_id': uid,
+          'sender_id': senderId,
           'content': content,
           'type': type,
           'media_url': mediaUrl,
@@ -494,7 +528,6 @@ class ChatRepository {
         .select()
         .single();
 
-    // Update chats table updated_at column
     await _client
         .from('chats')
         .update({'updated_at': DateTime.now().toIso8601String()})

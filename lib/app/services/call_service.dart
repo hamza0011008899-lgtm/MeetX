@@ -259,7 +259,7 @@ class CallService extends GetxService {
     _pendingIceCandidates.clear();
   }
 
-  /// Log call activity to chat database
+  /// Log call activity to chat database (sender_id is ALWAYS call.callerId)
   Future<void> _logCallInChat(CallModel call, {required bool isMissed}) async {
     try {
       final currentUid = _client.auth.currentUser?.id ?? _myUserId;
@@ -282,8 +282,9 @@ class CallService extends GetxService {
             : '📞 Voice call ($mins:$secs)';
       }
 
-      await _chatRepository.sendMessage(
+      await _chatRepository.sendMessageFromUser(
         chatId: chatId,
+        senderId: call.callerId,
         content: content,
         type: 'call',
       );
