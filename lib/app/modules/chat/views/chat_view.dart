@@ -325,19 +325,6 @@ class ChatView extends StatelessWidget {
         ),
         actions: [
           IconButton(
-            icon: Obx(
-              () => controller.isSummarizing.value
-                  ? const SizedBox(
-                      width: 18,
-                      height: 18,
-                      child: CircularProgressIndicator(strokeWidth: 2, color: AppColors.primary),
-                    )
-                  : const Icon(Icons.auto_awesome_rounded, color: AppColors.primary),
-            ),
-            tooltip: 'AI Catch-Up Summary',
-            onPressed: () => controller.summarizeChatHistory(context),
-          ),
-          IconButton(
             icon: const Icon(Icons.call_outlined),
             onPressed: () {
               if (controller.targetUser == null) {
@@ -746,13 +733,21 @@ class ChatView extends StatelessWidget {
                                         color: AppColors.primary,
                                         borderRadius: BorderRadius.circular(12),
                                       ),
-                                      child: const Row(
-                                        mainAxisSize: MainAxisSize.min,
-                                        children: [
-                                          Icon(Icons.auto_awesome_rounded, size: 12, color: Colors.white),
-                                          SizedBox(width: 4),
-                                          Text('Summarize ⚡', style: TextStyle(fontSize: 11, fontWeight: FontWeight.bold, color: Colors.white)),
-                                        ],
+                                      child: Obx(
+                                        () => controller.isSummarizing.value
+                                            ? const SizedBox(
+                                                width: 12,
+                                                height: 12,
+                                                child: CircularProgressIndicator(strokeWidth: 2, color: Colors.white),
+                                              )
+                                            : const Row(
+                                                mainAxisSize: MainAxisSize.min,
+                                                children: [
+                                                  Icon(Icons.auto_awesome_rounded, size: 12, color: Colors.white),
+                                                  SizedBox(width: 4),
+                                                  Text('Summarize ⚡', style: TextStyle(fontSize: 11, fontWeight: FontWeight.bold, color: Colors.white)),
+                                                ],
+                                              ),
                                       ),
                                     ),
                                   ),

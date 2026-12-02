@@ -44,12 +44,15 @@ class AiService extends GetxService {
         body: jsonEncode({
           "inputs": prompt,
           "parameters": {
-            "max_length": 128,
+            "max_new_tokens": 100,
             "min_length": 10,
             "do_sample": false,
+          },
+          "options": {
+            "wait_for_model": true,
           }
         }),
-      ).timeout(const Duration(seconds: 12));
+      ).timeout(const Duration(seconds: 15));
 
       if (response.statusCode == 200) {
         final List decoded = jsonDecode(response.body);
@@ -62,18 +65,20 @@ class AiService extends GetxService {
       debugPrint("DEBUG AiService API error: $e");
     }
 
-    // Single paragraph fallback summary
+    // Concise single paragraph fallback
     return _generateLocalParagraphSummary(textMessages);
   }
 
   /// Single paragraph fallback summary
   String _generateLocalParagraphSummary(List<MessageModel> textMessages) {
-    final contents = textMessages.map((m) => m.content!.trim()).join(". ");
     final senders = textMessages
         .map((m) => m.sender?.displayName ?? m.sender?.username ?? 'User')
         .toSet()
-        .join(" and ");
+        .join(", ");
 
-    return "Recent conversation between $senders covers: $contents.";
+    final count = textMessages.length;
+    final lastMsg = textMessages.last.content ?? '';
+
+    return "Catch-up summary ($count unread messages): Active conversation between $senders concluding with \"$lastMsg\".";
   }
 }
