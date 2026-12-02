@@ -37,7 +37,7 @@ class ChatController extends GetxController {
   final RxBool isLeftGroup = false.obs;
   final RxBool isTargetUserBlocked = false.obs;
   final RxBool isSummarizing = false.obs;
-  final RxString firstUnreadMessageId = ''.obs;
+  final RxString activeUnreadBadgeMessageId = ''.obs;
 
   final RxBool isRecordingVoiceNote = false.obs;
   final RxInt recordingSeconds = 0.obs;
@@ -212,23 +212,18 @@ class ChatController extends GetxController {
 
       messages.assignAll(filteredHistory);
 
-      // Detect first unread message BEFORE marking read
+      // Detect first unread message BEFORE marking messages as read in DB!
       final unreadIndex = messages.indexWhere((m) => m.senderId != currentUserId && !m.isRead);
       if (unreadIndex != -1) {
-        firstUnreadMessageId.value = messages[unreadIndex].id;
+        activeUnreadBadgeMessageId.value = messages[unreadIndex].id;
+        _scrollToIndex(unreadIndex);
       } else {
-        firstUnreadMessageId.value = '';
+        activeUnreadBadgeMessageId.value = '';
+        _scrollToBottom();
       }
 
-      _scrollToFirstUnreadOrBottom(unreadIndex);
-
-      // Mark messages as read in database
+      // Mark messages as read in database (so badge disappears next time chat is opened)
       await _chatRepository.markMessagesAsRead(chatId);
-
-      // Clear firstUnreadMessageId after delay so re-entry opens at bottom without badge
-      Future.delayed(const Duration(seconds: 1), () {
-        firstUnreadMessageId.value = '';
-      });
     } catch (e) {
       Get.snackbar(
         'Error',
@@ -240,23 +235,16 @@ class ChatController extends GetxController {
     }
   }
 
-  void _scrollToFirstUnreadOrBottom(int unreadIndex) {
-    Future.delayed(const Duration(milliseconds: 150), () {
+  void _scrollToIndex(int index) {
+    Future.delayed(const Duration(milliseconds: 200), () {
       if (scrollController.hasClients) {
-        if (unreadIndex != -1) {
-          final targetOffset = (unreadIndex * 75.0).clamp(0.0, scrollController.position.maxScrollExtent);
-          scrollController.animateTo(
-            targetOffset,
-            duration: const Duration(milliseconds: 300),
-            curve: Curves.easeInOut,
-          );
-        } else {
-          scrollController.animateTo(
-            scrollController.position.maxScrollExtent,
-            duration: const Duration(milliseconds: 250),
-            curve: Curves.easeOut,
-          );
-        }
+        final double maxOffset = scrollController.position.maxScrollExtent;
+        final double targetOffset = (index / (messages.isEmpty ? 1 : messages.length)) * maxOffset;
+        scrollController.animateTo(
+          targetOffset.clamp(0.0, maxOffset),
+          duration: const Duration(milliseconds: 300),
+          curve: Curves.easeInOut,
+        );
       }
     });
   }
@@ -608,7 +596,7 @@ class ChatController extends GetxController {
 
   @override
   void onClose() {
-    firstUnreadMessageId.value = '';
+    activeUnreadBadgeMessageId.value = '';
     _recordTimer?.cancel();
     _typingTimer?.cancel();
     _broadcastDebounce?.cancel();

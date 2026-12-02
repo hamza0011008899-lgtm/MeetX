@@ -353,7 +353,7 @@ class ChatView extends StatelessWidget {
               if (controller.targetUser == null) {
                 Get.snackbar(
                   'Group Call',
-                  'Group Video Calling will be activated in Phase 6!',
+                  'Group Voice Calling will be activated in Phase 6!',
                   snackPosition: SnackPosition.BOTTOM,
                 );
                 return;
@@ -448,7 +448,8 @@ class ChatView extends StatelessWidget {
                     final isMissed = (message.content ?? '').contains('Missed');
                     final senderName = message.sender?.displayName ?? message.sender?.username;
                     final memberColor = _getMemberColor(message.senderId);
-                    final isFirstUnread = message.id == controller.firstUnreadMessageId.value;
+                    final isFirstUnread = controller.activeUnreadBadgeMessageId.value.isNotEmpty &&
+                        message.id == controller.activeUnreadBadgeMessageId.value;
 
                     // WhatsApp-Style System Event Badge
                     if (isSystem) {
@@ -721,8 +722,8 @@ class ChatView extends StatelessWidget {
                                   const Icon(Icons.mark_chat_unread_rounded, size: 16, color: AppColors.primary),
                                   const SizedBox(width: 8),
                                   const Text(
-                                    'UNREAD MESSAGES',
-                                    style: TextStyle(fontSize: 11, fontWeight: FontWeight.bold, color: AppColors.primary, letterSpacing: 0.5),
+                                    'Unread Messages',
+                                    style: TextStyle(fontSize: 11.5, fontWeight: FontWeight.bold, color: AppColors.primary, letterSpacing: 0.3),
                                   ),
                                   const SizedBox(width: 12),
                                   GestureDetector(
