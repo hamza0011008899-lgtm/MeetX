@@ -32,6 +32,7 @@ class CallService extends GetxService {
 
   final Rx<CallModel?> currentCall = Rx<CallModel?>(null);
   RealtimeChannel? _signalingChannel;
+  Completer<void>? _signalingSubscribed;
   String _myUserId = '';
   DateTime? _callStartTime;
   Timer? _ringingTimeoutTimer;
@@ -65,13 +66,11 @@ class CallService extends GetxService {
     }
   }
 
-  /// Listen for incoming calls on global signaling channel
-  void listenForIncomingCalls(String myUserId) {
-    if (myUserId.isEmpty) return;
-    _myUserId = myUserId;
-
+  /// Ensure Realtime signaling channel is active and subscribed
+  void _ensureSignalingChannel() {
     if (_signalingChannel != null) return;
 
+    _signalingSubscribed = Completer<void>();
     _signalingChannel = _client.channel(
       'public:signaling',
       opts: const RealtimeChannelConfig(self: true),
@@ -136,7 +135,7 @@ class CallService extends GetxService {
             await peerConnection!.setRemoteDescription(
               RTCSessionDescription(sdp, type),
             );
-            _drainPendingIceCandidates();
+            await _drainPendingIceCandidates();
 
             final answer = await peerConnection!.createAnswer();
             await peerConnection!.setLocalDescription(answer);
@@ -167,7 +166,7 @@ class CallService extends GetxService {
             await peerConnection!.setRemoteDescription(
               RTCSessionDescription(sdp, type),
             );
-            _drainPendingIceCandidates();
+            await _drainPendingIceCandidates();
           }
         }
       },
@@ -190,8 +189,10 @@ class CallService extends GetxService {
             final remoteDesc = await peerConnection?.getRemoteDescription();
             if (peerConnection != null && remoteDesc != null) {
               await peerConnection!.addCandidate(candidate);
+              debugPrint('DEBUG Added ICE candidate directly: ${candidate.candidate}');
             } else {
               _pendingIceCandidates.add(candidate);
+              debugPrint('DEBUG Queued ICE candidate: ${candidate.candidate}');
             }
           }
         }
@@ -227,14 +228,33 @@ class CallService extends GetxService {
       },
     );
 
-    _signalingChannel?.subscribe();
+    _signalingChannel?.subscribe((status, error) {
+      debugPrint('DEBUG Realtime Signaling status: $status, error: $error');
+      if (status == RealtimeSubscribeStatus.subscribed) {
+        if (_signalingSubscribed != null && !_signalingSubscribed!.isCompleted) {
+          _signalingSubscribed!.complete();
+        }
+      }
+    });
+  }
+
+  /// Listen for incoming calls on global signaling channel
+  void listenForIncomingCalls(String myUserId) {
+    if (myUserId.isEmpty) return;
+    _myUserId = myUserId;
+    _ensureSignalingChannel();
   }
 
   /// Drain queued ICE candidates once remote description is set
   Future<void> _drainPendingIceCandidates() async {
     if (peerConnection == null) return;
-    for (final candidate in _pendingIceCandidates) {
-      await peerConnection!.addCandidate(candidate);
+    for (final candidate in List<RTCIceCandidate>.from(_pendingIceCandidates)) {
+      try {
+        await peerConnection!.addCandidate(candidate);
+        debugPrint('DEBUG Drained ICE candidate: ${candidate.candidate}');
+      } catch (e) {
+        debugPrint('DEBUG Error adding candidate: $e');
+      }
     }
     _pendingIceCandidates.clear();
   }
@@ -272,17 +292,22 @@ class CallService extends GetxService {
     }
   }
 
-  /// Send broadcast signal helper
-  void _sendBroadcastSignal({
+  /// Send broadcast signal helper (waits for channel subscription)
+  Future<void> _sendBroadcastSignal({
     required String event,
     required Map<String, dynamic> payload,
-  }) {
-    if (_signalingChannel != null) {
-      _signalingChannel!.sendBroadcastMessage(
-        event: event,
-        payload: payload,
+  }) async {
+    _ensureSignalingChannel();
+    if (_signalingSubscribed != null && !_signalingSubscribed!.isCompleted) {
+      await _signalingSubscribed!.future.timeout(
+        const Duration(seconds: 4),
+        onTimeout: () {},
       );
     }
+    _signalingChannel?.sendBroadcastMessage(
+      event: event,
+      payload: payload,
+    );
   }
 
   /// Start outbound call to target user
@@ -415,11 +440,12 @@ class CallService extends GetxService {
       isLocalStreamConnected.value = true;
 
       localStream?.getTracks().forEach((track) {
+        track.enabled = true;
         peerConnection?.addTrack(track, localStream!);
       });
 
       peerConnection?.onTrack = (RTCTrackEvent event) {
-        debugPrint('DEBUG onTrack kind: ${event.track.kind}');
+        debugPrint('DEBUG onTrack kind: ${event.track.kind}, streams: ${event.streams.length}');
         if (event.streams.isNotEmpty) {
           remoteStream = event.streams[0];
           remoteRenderer.srcObject = remoteStream;

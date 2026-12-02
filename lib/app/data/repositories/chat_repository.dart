@@ -292,12 +292,15 @@ class ChatRepository {
     }
   }
 
-  /// Fetch all active chat rooms for the logged-in user
+  /// Fetch all active chat rooms for the logged-in user (completely filtering out blocked senders)
   Future<List<ChatModel>> getUserChats() async {
     final uid = currentUserId;
     if (uid == null) return [];
 
     try {
+      final blockedUsers = await AuthRepository().getBlockedUsers();
+      final blockedIds = blockedUsers.map((u) => u.id).toSet();
+
       // 1. Fetch user's chat IDs from chat_participants
       final myChatsResponse = await _client
           .from('chat_participants')
@@ -337,29 +340,35 @@ class ChatRepository {
           }
         }
 
-        // Fetch latest message
-        final latestMessageResponse = await _client
+        // Fetch latest message EXCLUDING blocked senders
+        final latestMessagesResponse = await _client
             .from('messages')
             .select()
             .eq('chat_id', chatId)
             .order('created_at', ascending: false)
-            .limit(1)
-            .maybeSingle();
+            .limit(10);
 
         MessageModel? latestMessage;
-        if (latestMessageResponse != null) {
-          latestMessage = MessageModel.fromJson(latestMessageResponse);
+        if (latestMessagesResponse is List && latestMessagesResponse.isNotEmpty) {
+          final nonBlockedMsgs = (latestMessagesResponse as List)
+              .where((json) => !blockedIds.contains(json['sender_id']))
+              .toList();
+          if (nonBlockedMsgs.isNotEmpty) {
+            latestMessage = MessageModel.fromJson(nonBlockedMsgs.first);
+          }
         }
 
-        // Fetch unread count for current user
+        // Fetch unread count EXCLUDING blocked senders
         final unreadCountResponse = await _client
             .from('messages')
-            .select('id')
+            .select('id, sender_id')
             .eq('chat_id', chatId)
             .neq('sender_id', uid)
             .eq('is_read', false);
 
-        final unreadCount = (unreadCountResponse as List).length;
+        final unreadCount = (unreadCountResponse as List)
+            .where((json) => !blockedIds.contains(json['sender_id']))
+            .length;
 
         chatList.add(
           ChatModel.fromJson(
@@ -499,17 +508,28 @@ class ChatRepository {
     await _client.from('messages').delete().eq('id', messageId);
   }
 
-  /// Mark all unread messages in a chat as read
+  /// Mark unread messages as read (EXCLUDING messages from blocked senders)
   Future<void> markMessagesAsRead(String chatId) async {
     final uid = currentUserId;
     if (uid == null) return;
 
-    await _client
+    final blockedUsers = await AuthRepository().getBlockedUsers();
+    final blockedIds = blockedUsers.map((u) => u.id).toList();
+
+    var query = _client
         .from('messages')
         .update({'is_read': true})
         .eq('chat_id', chatId)
         .neq('sender_id', uid)
         .eq('is_read', false);
+
+    if (blockedIds.isNotEmpty) {
+      for (final bId in blockedIds) {
+        query = query.neq('sender_id', bId);
+      }
+    }
+
+    await query;
   }
 
   /// Subscribe to Realtime WebSocket messages and read receipts for a specific chat
