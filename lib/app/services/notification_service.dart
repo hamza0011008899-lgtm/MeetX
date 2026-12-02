@@ -263,8 +263,12 @@ class NotificationService extends GetxService {
       },
     ).subscribe();
 
-    // 2. Listen for incoming call notifications on signaling channel
-    _callNotificationChannel = _client.channel('public:signaling:$currentUserId');
+    // 2. Listen for incoming call notifications on global signaling channel ('public:signaling')
+    _callNotificationChannel = _client.channel(
+      'public:signaling',
+      opts: const RealtimeChannelConfig(self: true),
+    );
+
     _callNotificationChannel?.onBroadcast(
       event: 'call_invite',
       callback: (payload) async {
@@ -273,6 +277,12 @@ class NotificationService extends GetxService {
           final callMap = payload['call'] as Map<String, dynamic>?;
           if (callMap != null) {
             final call = CallModel.fromJson(callMap);
+
+            if (Get.isRegistered<CallService>()) {
+              final callService = Get.find<CallService>();
+              callService.currentCall.value = call;
+            }
+
             _showIncomingCallNotification(call);
           }
         }
