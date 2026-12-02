@@ -30,6 +30,8 @@ class ChatController extends GetxController {
   late final String title;
 
   final RxList<MessageModel> messages = <MessageModel>[].obs;
+  final RxList<MessageModel> unreadMessagesForSummary = <MessageModel>[].obs;
+
   final RxBool isLoading = true.obs;
   final RxBool isSending = false.obs;
   final RxBool isUploadingMedia = false.obs;
@@ -135,10 +137,16 @@ class ChatController extends GetxController {
     }
   }
 
-  /// Summarize unread messages specifically
+  /// Summarize unread messages specifically (uses unreadMessagesForSummary snapshot)
   Future<void> summarizeUnreadMessagesOnly(BuildContext context) async {
-    final unreadMsgs = messages.where((m) => m.senderId != currentUserId && !m.isRead).toList();
-    final targetList = unreadMsgs.isNotEmpty ? unreadMsgs : messages;
+    final targetList = unreadMessagesForSummary.isNotEmpty
+        ? unreadMessagesForSummary
+        : messages.where((m) => m.senderId != currentUserId).toList();
+
+    if (targetList.isEmpty) {
+      Get.snackbar('No Messages', 'No messages available to summarize.', snackPosition: SnackPosition.BOTTOM);
+      return;
+    }
 
     isSummarizing.value = true;
     final aiService = Get.find<AiService>();
@@ -212,17 +220,24 @@ class ChatController extends GetxController {
 
       messages.assignAll(filteredHistory);
 
-      // Detect first unread message BEFORE marking messages as read in DB!
-      final unreadIndex = messages.indexWhere((m) => m.senderId != currentUserId && !m.isRead);
-      if (unreadIndex != -1) {
-        activeUnreadBadgeMessageId.value = messages[unreadIndex].id;
-        _scrollToIndex(unreadIndex);
+      // Capture unread messages from partner BEFORE marking read in DB!
+      final unreadList = messages.where((m) => m.senderId != currentUserId && !m.isRead).toList();
+      unreadMessagesForSummary.assignAll(unreadList);
+
+      if (unreadList.isNotEmpty) {
+        activeUnreadBadgeMessageId.value = unreadList.first.id;
+        final unreadIndex = messages.indexWhere((m) => m.id == unreadList.first.id);
+        if (unreadIndex != -1) {
+          _scrollToIndex(unreadIndex);
+        } else {
+          _scrollToBottom();
+        }
       } else {
         activeUnreadBadgeMessageId.value = '';
         _scrollToBottom();
       }
 
-      // Mark messages as read in database (so badge disappears next time chat is opened)
+      // Mark messages as read in database (so badge disappears on next open)
       await _chatRepository.markMessagesAsRead(chatId);
     } catch (e) {
       Get.snackbar(
@@ -236,16 +251,27 @@ class ChatController extends GetxController {
   }
 
   void _scrollToIndex(int index) {
-    Future.delayed(const Duration(milliseconds: 200), () {
-      if (scrollController.hasClients) {
-        final double maxOffset = scrollController.position.maxScrollExtent;
-        final double targetOffset = (index / (messages.isEmpty ? 1 : messages.length)) * maxOffset;
-        scrollController.animateTo(
-          targetOffset.clamp(0.0, maxOffset),
-          duration: const Duration(milliseconds: 300),
-          curve: Curves.easeInOut,
-        );
-      }
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!scrollController.hasClients || messages.isEmpty) return;
+      final double maxOffset = scrollController.position.maxScrollExtent;
+      final double targetOffset = (index / messages.length) * maxOffset;
+      scrollController.jumpTo(targetOffset.clamp(0.0, maxOffset));
+    });
+  }
+
+  void _scrollToBottom() {
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!scrollController.hasClients) return;
+      scrollController.jumpTo(scrollController.position.maxScrollExtent);
+      Future.delayed(const Duration(milliseconds: 100), () {
+        if (scrollController.hasClients) {
+          scrollController.animateTo(
+            scrollController.position.maxScrollExtent,
+            duration: const Duration(milliseconds: 200),
+            curve: Curves.easeOut,
+          );
+        }
+      });
     });
   }
 
@@ -582,21 +608,10 @@ class ChatController extends GetxController {
     }
   }
 
-  void _scrollToBottom() {
-    Future.delayed(const Duration(milliseconds: 100), () {
-      if (scrollController.hasClients) {
-        scrollController.animateTo(
-          scrollController.position.maxScrollExtent,
-          duration: const Duration(milliseconds: 250),
-          curve: Curves.easeOut,
-        );
-      }
-    });
-  }
-
   @override
   void onClose() {
     activeUnreadBadgeMessageId.value = '';
+    unreadMessagesForSummary.clear();
     _recordTimer?.cancel();
     _typingTimer?.cancel();
     _broadcastDebounce?.cancel();

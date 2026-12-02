@@ -19,14 +19,13 @@ class AiService extends GetxService {
     // Filter out non-text/system messages
     final textMessages = messages
         .where((m) => m.type == 'text' && m.content != null && m.content!.trim().isNotEmpty)
-        .take(25)
         .toList();
 
     if (textMessages.isEmpty) {
       return "No unread text messages to summarize.";
     }
 
-    // Format chat prompt
+    // Format chat prompt for fine-tuned Hugging Face model
     final chatFormatted = textMessages.map((m) {
       final name = m.sender?.displayName ?? m.sender?.username ?? 'User';
       return "$name: ${m.content}";
@@ -35,6 +34,7 @@ class AiService extends GetxService {
     final prompt = "summarize: $chatFormatted";
 
     try {
+      debugPrint("DEBUG AiService sending prompt to HF: $prompt");
       final response = await http.post(
         Uri.parse(_modelUrl),
         headers: {
@@ -44,7 +44,7 @@ class AiService extends GetxService {
         body: jsonEncode({
           "inputs": prompt,
           "parameters": {
-            "max_new_tokens": 100,
+            "max_new_tokens": 120,
             "min_length": 10,
             "do_sample": false,
           },
@@ -54,18 +54,30 @@ class AiService extends GetxService {
         }),
       ).timeout(const Duration(seconds: 15));
 
+      debugPrint("DEBUG AiService response status: ${response.statusCode}, body: ${response.body}");
+
       if (response.statusCode == 200) {
-        final List decoded = jsonDecode(response.body);
-        if (decoded.isNotEmpty && decoded[0]['generated_text'] != null) {
-          final summary = (decoded[0]['generated_text'] as String).trim();
-          if (summary.isNotEmpty) return summary;
+        final dynamic decoded = jsonDecode(response.body);
+        String summary = '';
+
+        if (decoded is List && decoded.isNotEmpty) {
+          final first = decoded[0];
+          if (first is Map) {
+            summary = (first['summary_text'] ?? first['generated_text'] ?? '').toString().trim();
+          }
+        } else if (decoded is Map) {
+          summary = (decoded['summary_text'] ?? decoded['generated_text'] ?? '').toString().trim();
+        }
+
+        if (summary.isNotEmpty) {
+          return summary;
         }
       }
     } catch (e) {
       debugPrint("DEBUG AiService API error: $e");
     }
 
-    // Concise single paragraph fallback
+    // Local fallback if HF model is cold/offline
     return _generateLocalParagraphSummary(textMessages);
   }
 
@@ -77,8 +89,12 @@ class AiService extends GetxService {
         .join(", ");
 
     final count = textMessages.length;
-    final lastMsg = textMessages.last.content ?? '';
+    final contents = textMessages.map((m) => m.content!).join(". ");
 
-    return "Catch-up summary ($count unread messages): Active conversation between $senders concluding with \"$lastMsg\".";
+    if (count == 1) {
+      return "Unread message from $senders: \"${textMessages.first.content}\".";
+    }
+
+    return "Unread summary ($count messages from $senders): $contents";
   }
 }
