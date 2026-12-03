@@ -54,8 +54,8 @@ class _CallViewState extends State<CallView> {
         final call = _callService.currentCall.value;
         if (call == null) {
           WidgetsBinding.instance.addPostFrameCallback((_) {
-            if (Get.currentRoute == Routes.CALL) {
-              Get.back();
+            if (Get.currentRoute == Routes.CALL || Get.currentRoute == Routes.INCOMING_CALL) {
+              Get.until((route) => route.settings.name != Routes.CALL && route.settings.name != Routes.INCOMING_CALL);
             }
           });
           return const SizedBox.shrink();
@@ -141,7 +141,7 @@ class _CallViewState extends State<CallView> {
                     ),
             ),
 
-            // Local Camera PIP (Picture in Picture) Card for Video Calls
+            // Local Camera PIP Card for Video Calls
             if (isVideo && isLocalConnected && _callService.localRenderer.srcObject != null)
               Positioned(
                 top: 50,
@@ -314,7 +314,6 @@ class _CallViewState extends State<CallView> {
                         ),
                         onPressed: () {
                           _callService.endCall();
-                          Get.back();
                         },
                       ),
                     ),

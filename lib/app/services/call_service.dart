@@ -34,6 +34,7 @@ class CallService extends GetxService {
   RealtimeChannel? _signalingChannel;
   Completer<void>? _signalingSubscribed;
   String _myUserIdInternal = '';
+  bool _hasLoggedCall = false;
 
   String get myUserId => _myUserIdInternal.isNotEmpty
       ? _myUserIdInternal
@@ -217,7 +218,7 @@ class CallService extends GetxService {
       },
     );
 
-    // 7. Call Ended
+    // 7. Call Ended (Remote side disconnected)
     _signalingChannel?.onBroadcast(
       event: 'call_ended',
       callback: (payload) async {
@@ -260,8 +261,11 @@ class CallService extends GetxService {
     _pendingIceCandidates.clear();
   }
 
-  /// Log call activity to chat database (sender_id is ALWAYS call.callerId)
+  /// Log call activity to chat database (Single entry logged by caller or first endCall trigger)
   Future<void> _logCallInChat(CallModel call, {required bool isMissed}) async {
+    if (_hasLoggedCall) return;
+    _hasLoggedCall = true;
+
     try {
       final currentUid = myUserId;
       if (currentUid.isEmpty) return;
@@ -319,6 +323,7 @@ class CallService extends GetxService {
     required bool hasVideo,
   }) async {
     _callStartTime = null;
+    _hasLoggedCall = false;
     _myUserIdInternal = currentUser.id;
     _pendingIceCandidates.clear();
 
@@ -365,6 +370,7 @@ class CallService extends GetxService {
   /// Accept an incoming call
   Future<void> acceptCall(CallModel call) async {
     _ringingTimeoutTimer?.cancel();
+    _hasLoggedCall = false;
     _callStartTime = DateTime.now();
     _pendingIceCandidates.clear();
     currentCall.value = call.copyWith(status: 'accepted');
@@ -544,6 +550,11 @@ class CallService extends GetxService {
       currentCall.value = null;
       _callStartTime = null;
       _pendingIceCandidates.clear();
+
+      // Close call screens cleanly back to chat or home
+      if (Get.currentRoute == Routes.CALL || Get.currentRoute == Routes.INCOMING_CALL) {
+        Get.until((route) => route.settings.name != Routes.CALL && route.settings.name != Routes.INCOMING_CALL);
+      }
 
       // Refresh Home View Chats and Calls Tabs
       if (Get.isRegistered<HomeController>()) {
