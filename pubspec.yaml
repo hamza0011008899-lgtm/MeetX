@@ -28,7 +28,7 @@ dependencies:
   # UI & Styling
   google_fonts: ^6.2.1
   image_picker: ^1.2.4
-  file_picker: ^13.4.1
+  file_picker: ^10.3.8
   record: ^7.2.0
   audioplayers: ^6.8.1
   path_provider: ^2.1.6
@@ -38,6 +38,7 @@ dependencies:
   flutter_local_notifications: ^18.0.1
   firebase_core: ^3.12.0
   firebase_messaging: ^15.2.4
+  zego_uikit_prebuilt_call: ^4.18.0
 
 dev_dependencies:
   flutter_test:
