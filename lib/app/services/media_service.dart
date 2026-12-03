@@ -63,11 +63,11 @@ class MediaService extends GetxService {
   /// Pick any document file (.pdf, .doc, .zip, etc.)
   Future<File?> pickDocument() async {
     try {
-      final result = await FilePickerPlatform.instance.pickFiles(
+      final result = await FilePicker.platform.pickFiles(
         type: FileType.any,
       );
-      if (result.isNotEmpty && result.first.path != null) {
-        return File(result.first.path!);
+      if (result != null && result.files.isNotEmpty && result.files.first.path != null) {
+        return File(result.files.first.path!);
       }
     } catch (e) {
       debugPrint('DEBUG pickDocument error: $e');
