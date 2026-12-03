@@ -5,6 +5,7 @@ class UserModel {
   final String? displayName;
   final String? avatarUrl;
   final String? statusMessage;
+  final String? fcmToken;
   final bool isOnline;
   final bool isAdmin;
   final DateTime? lastSeen;
@@ -17,6 +18,7 @@ class UserModel {
     this.displayName,
     this.avatarUrl,
     this.statusMessage,
+    this.fcmToken,
     this.isOnline = false,
     this.isAdmin = false,
     this.lastSeen,
@@ -32,6 +34,7 @@ class UserModel {
       displayName: json['display_name'] as String?,
       avatarUrl: json['avatar_url'] as String?,
       statusMessage: json['status_message'] as String? ?? 'Hey there! I am using MeetX.',
+      fcmToken: json['fcm_token'] as String?,
       isOnline: json['is_online'] as bool? ?? false,
       isAdmin: isAdmin || (json['is_admin'] as bool? ?? false),
       lastSeen: json['last_seen'] != null ? DateTime.tryParse(json['last_seen'] as String) : null,
@@ -47,6 +50,7 @@ class UserModel {
       'display_name': displayName,
       'avatar_url': avatarUrl,
       'status_message': statusMessage,
+      'fcm_token': fcmToken,
       'is_online': isOnline,
       'is_admin': isAdmin,
       'last_seen': lastSeen?.toIso8601String(),
@@ -61,6 +65,7 @@ class UserModel {
     String? displayName,
     String? avatarUrl,
     String? statusMessage,
+    String? fcmToken,
     bool? isOnline,
     bool? isAdmin,
     DateTime? lastSeen,
@@ -73,6 +78,7 @@ class UserModel {
       displayName: displayName ?? this.displayName,
       avatarUrl: avatarUrl ?? this.avatarUrl,
       statusMessage: statusMessage ?? this.statusMessage,
+      fcmToken: fcmToken ?? this.fcmToken,
       isOnline: isOnline ?? this.isOnline,
       isAdmin: isAdmin ?? this.isAdmin,
       lastSeen: lastSeen ?? this.lastSeen,

@@ -33,7 +33,12 @@ class CallService extends GetxService {
   final Rx<CallModel?> currentCall = Rx<CallModel?>(null);
   RealtimeChannel? _signalingChannel;
   Completer<void>? _signalingSubscribed;
-  String _myUserId = '';
+  String _myUserIdInternal = '';
+
+  String get myUserId => _myUserIdInternal.isNotEmpty
+      ? _myUserIdInternal
+      : (_client.auth.currentUser?.id ?? '');
+
   DateTime? _callStartTime;
   Timer? _ringingTimeoutTimer;
 
@@ -43,10 +48,6 @@ class CallService extends GetxService {
     'iceServers': [
       {'urls': 'stun:stun.l.google.com:19302'},
       {'urls': 'stun:stun1.l.google.com:19302'},
-      {'urls': 'stun:stun2.l.google.com:19302'},
-      {'urls': 'stun:stun3.l.google.com:19302'},
-      {'urls': 'stun:stun4.l.google.com:19302'},
-      {'urls': 'stun:stun.services.mozilla.com'},
     ],
     'sdpSemantics': 'unified-plan',
   };
@@ -81,12 +82,12 @@ class CallService extends GetxService {
       event: 'call_invite',
       callback: (payload) async {
         final receiverId = payload['receiver_id'] as String?;
-        if (receiverId == _myUserId) {
+        if (receiverId == myUserId) {
           final callData = payload['call'] as Map<String, dynamic>?;
           if (callData != null) {
             final incoming = CallModel.fromJson(callData);
             currentCall.value = incoming;
-            if (Get.currentRoute != Routes.INCOMING_CALL) {
+            if (Get.currentRoute != Routes.INCOMING_CALL && Get.currentRoute != Routes.CALL) {
               Get.toNamed(Routes.INCOMING_CALL);
             }
           }
@@ -99,7 +100,7 @@ class CallService extends GetxService {
       event: 'call_accepted',
       callback: (payload) async {
         final callerId = payload['caller_id'] as String?;
-        if (callerId == _myUserId && peerConnection != null) {
+        if (callerId == myUserId && peerConnection != null) {
           _ringingTimeoutTimer?.cancel();
           _callStartTime = DateTime.now();
           final receiverId = payload['receiver_id'] as String?;
@@ -108,7 +109,7 @@ class CallService extends GetxService {
           final offer = await peerConnection!.createOffer();
           await peerConnection!.setLocalDescription(offer);
 
-          _sendBroadcastSignal(
+          await _sendBroadcastSignal(
             event: 'sdp_offer',
             payload: {
               'receiver_id': receiverId,
@@ -125,7 +126,7 @@ class CallService extends GetxService {
       event: 'sdp_offer',
       callback: (payload) async {
         final receiverId = payload['receiver_id'] as String?;
-        if (receiverId == _myUserId && peerConnection != null) {
+        if (receiverId == myUserId && peerConnection != null) {
           _ringingTimeoutTimer?.cancel();
           _callStartTime = DateTime.now();
           final sdp = payload['sdp'] as String?;
@@ -140,7 +141,7 @@ class CallService extends GetxService {
             final answer = await peerConnection!.createAnswer();
             await peerConnection!.setLocalDescription(answer);
 
-            _sendBroadcastSignal(
+            await _sendBroadcastSignal(
               event: 'sdp_answer',
               payload: {
                 'caller_id': currentCall.value?.callerId,
@@ -158,7 +159,7 @@ class CallService extends GetxService {
       event: 'sdp_answer',
       callback: (payload) async {
         final callerId = payload['caller_id'] as String?;
-        if (callerId == _myUserId && peerConnection != null) {
+        if (callerId == myUserId && peerConnection != null) {
           final sdp = payload['sdp'] as String?;
           final type = payload['type'] as String?;
           if (sdp != null && type != null) {
@@ -177,7 +178,7 @@ class CallService extends GetxService {
       event: 'ice_candidate',
       callback: (payload) async {
         final targetId = payload['target_id'] as String?;
-        if (targetId == _myUserId) {
+        if (targetId == myUserId) {
           final candidateMap = payload['candidate'] as Map<String, dynamic>?;
           if (candidateMap != null) {
             final candidate = RTCIceCandidate(
@@ -204,7 +205,7 @@ class CallService extends GetxService {
       event: 'call_declined',
       callback: (payload) async {
         final targetId = payload['target_id'] as String?;
-        if (targetId == _myUserId) {
+        if (targetId == myUserId) {
           _ringingTimeoutTimer?.cancel();
           await endCall(isMissedOverride: true);
           Get.snackbar(
@@ -221,7 +222,7 @@ class CallService extends GetxService {
       event: 'call_ended',
       callback: (payload) async {
         final targetId = payload['target_id'] as String?;
-        if (targetId == _myUserId) {
+        if (targetId == myUserId) {
           _ringingTimeoutTimer?.cancel();
           await endCall();
         }
@@ -239,9 +240,9 @@ class CallService extends GetxService {
   }
 
   /// Listen for incoming calls on global signaling channel
-  void listenForIncomingCalls(String myUserId) {
-    if (myUserId.isEmpty) return;
-    _myUserId = myUserId;
+  void listenForIncomingCalls(String uid) {
+    if (uid.isEmpty) return;
+    _myUserIdInternal = uid;
     _ensureSignalingChannel();
   }
 
@@ -262,7 +263,7 @@ class CallService extends GetxService {
   /// Log call activity to chat database (sender_id is ALWAYS call.callerId)
   Future<void> _logCallInChat(CallModel call, {required bool isMissed}) async {
     try {
-      final currentUid = _client.auth.currentUser?.id ?? _myUserId;
+      final currentUid = myUserId;
       if (currentUid.isEmpty) return;
 
       final targetUserId = call.callerId == currentUid ? call.receiverId : call.callerId;
@@ -305,7 +306,7 @@ class CallService extends GetxService {
         onTimeout: () {},
       );
     }
-    _signalingChannel?.sendBroadcastMessage(
+    await _signalingChannel?.sendBroadcastMessage(
       event: event,
       payload: payload,
     );
@@ -318,7 +319,7 @@ class CallService extends GetxService {
     required bool hasVideo,
   }) async {
     _callStartTime = null;
-    _myUserId = currentUser.id;
+    _myUserIdInternal = currentUser.id;
     _pendingIceCandidates.clear();
 
     final callId = 'call_${DateTime.now().millisecondsSinceEpoch}';
@@ -339,7 +340,7 @@ class CallService extends GetxService {
     await initializeMedia(hasVideo: hasVideo);
 
     // 2. Broadcast call invitation to target user
-    _sendBroadcastSignal(
+    await _sendBroadcastSignal(
       event: 'call_invite',
       payload: {
         'receiver_id': targetUser.id,
@@ -372,11 +373,11 @@ class CallService extends GetxService {
     await initializeMedia(hasVideo: call.hasVideo);
 
     // 2. Broadcast call_accepted event to Caller
-    _sendBroadcastSignal(
+    await _sendBroadcastSignal(
       event: 'call_accepted',
       payload: {
         'caller_id': call.callerId,
-        'receiver_id': _myUserId,
+        'receiver_id': myUserId,
       },
     );
   }
@@ -384,7 +385,7 @@ class CallService extends GetxService {
   /// Decline an incoming call
   void declineCall(CallModel call) async {
     _ringingTimeoutTimer?.cancel();
-    _sendBroadcastSignal(
+    await _sendBroadcastSignal(
       event: 'call_declined',
       payload: {
         'target_id': call.callerId,
@@ -521,8 +522,8 @@ class CallService extends GetxService {
         final isMissed = isMissedOverride || _callStartTime == null;
         await _logCallInChat(call, isMissed: isMissed);
 
-        final targetId = call.callerId == _myUserId ? call.receiverId : call.callerId;
-        _sendBroadcastSignal(
+        final targetId = call.callerId == myUserId ? call.receiverId : call.callerId;
+        await _sendBroadcastSignal(
           event: 'call_ended',
           payload: {
             'target_id': targetId,
