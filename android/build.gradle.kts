@@ -31,6 +31,12 @@ subprojects {
         }
     }
 
+    project.plugins.withId("java") {
+        project.extensions.findByType(JavaPluginExtension::class.java)?.toolchain {
+            languageVersion.set(JavaLanguageVersion.of(17))
+        }
+    }
+
     project.configurations.configureEach {
         resolutionStrategy {
             force("com.android.tools.build:gradle:8.7.0")
