@@ -20,8 +20,22 @@ subprojects {
     val newSubprojectBuildDir: Directory = newBuildDir.dir(project.name)
     project.layout.buildDirectory.value(newSubprojectBuildDir)
 }
+
 subprojects {
     project.evaluationDependsOn(":app")
+
+    project.buildscript {
+        repositories {
+            google()
+            mavenCentral()
+        }
+    }
+
+    project.configurations.configureEach {
+        resolutionStrategy {
+            force("com.android.tools.build:gradle:8.7.0")
+        }
+    }
 }
 
 tasks.register<Delete>("clean") {
